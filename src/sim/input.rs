@@ -54,7 +54,7 @@ impl PoseSource for Performance {
         let walk = ease(29., 35.5, t);
         let stride = walk * std::f32::consts::TAU * 3.;
         let gait = ease(29., 30., t) * (1. - ease(34.5, 35.5, t));
-        let centre = vec3(0.54, 0., 0.4).lerp(vec3(-0.88, 0., -0.84), walk);
+        let centre = vec3(0.16, 0., 0.35).lerp(vec3(-1.05, 0., -0.86), walk);
         let lift = 0.009 * (1.53 * t).sin() + 0.024 * gait * (2. * stride).cos();
         let mut pose = Pose {
             pelvis: centre + vec3(0.035 * gait * stride.cos(), 0.94 + lift, 0.),
@@ -70,9 +70,9 @@ impl PoseSource for Performance {
                     -0.16 * step,
                 );
             let shoulder = pose.pelvis + vec3(0.185 * side, 0.48, 0.);
-            let rest = vec3(0.27 * side, -0.124, -0.095 + step * 0.24);
+            let rest = vec3(0.291 * side, -0.136, -0.128 + step * 0.24);
             let mut wrist = rest.lerp(
-                vec3(0.834 * side, 0.38 + 0.065 * (1.43 * t + side).sin(), -0.13),
+                vec3(0.782 * side, 0.31 + 0.078 * (1.43 * t + side).sin(), -0.207),
                 open,
             );
             if i == 1 {
@@ -88,11 +88,12 @@ impl PoseSource for Performance {
                     ),
                     reach,
                 );
-                wrist += vec3(-0.94, 0.57, -0.38) * (ease(43.91, 44.16, t) - ease(44.16, 44.75, t));
+                wrist +=
+                    vec3(-0.756, 0.49, -0.38) * (ease(43.91, 44.16, t) - ease(44.16, 44.75, t));
             }
             let hand = pose.pelvis + wrist;
             let axis = (hand - shoulder).normalize_or(Vec3::NEG_Y);
-            let bend = vec3(side * 0.55, -1., 0.56)
+            let bend = vec3(side * 0.36, -1., 0.55)
                 .reject_from_normalized(axis)
                 .normalize_or(Vec3::Z);
             let depth = (0.335_f32.powi(2) - 0.25 * hand.distance_squared(shoulder))
@@ -241,7 +242,7 @@ impl Listener {
                 self.bright_from = None;
             }
         } else if s.startled > 8.5 {
-            let rest = 1. - ease(0.045, 0.145, arms.max(feet).max(body));
+            let rest = 1. - ease(0.065, 0.16, arms.max(feet).max(body));
             s.stillness = (s.stillness + DT * rest / 16.0).min(1.);
             s.daylight += response(0.15) * (1. - ease(0.09, 1., s.stillness) - s.daylight);
         }

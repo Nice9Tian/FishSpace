@@ -41,7 +41,7 @@ fn coc(uv:vec2f)->f32 {
     let haze=tent(b1,uv)*0.15+tent(b2,uv)*0.22+tent(b3,uv)*0.22
            +tent(b4,uv)*0.18+tent(b5,uv)*0.14+tent(b6,uv)*0.09;
     c+=haze*mix(0.62,0.18,f.up.w);
-    if f.room.w==0. {c*=1.-0.28*smoothstep(0.22,1.75,dot(p,p));}
+    if f.room.w==0. || f.room.w==3. {c*=1.-0.28*smoothstep(0.22,1.75,dot(p,p));}
     let film=c*(2.51*c+0.05)/(c*(2.43*c+0.59)+0.14);
     let grain=(hash(in.pos.xy)-0.5)*0.009;
     var rgb=pow(clamp(film,vec3f(0.),vec3f(1.)),vec3f(1./2.2))+grain;

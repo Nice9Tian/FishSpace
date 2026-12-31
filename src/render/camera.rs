@@ -82,10 +82,11 @@ impl Frame {
                 aperture = 0.009;
             }
             View::Stage => {
-                eye = vec3(0.15, 2.75, 5.68);
-                front = (vec3(0., 0.96, 0.) - eye).normalize();
+                mode = 3.;
+                eye = vec3(0.12, 4.15, 6.32);
+                front = (vec3(0., 0.85, 0.) - eye).normalize();
                 right = front.cross(Vec3::Y).normalize();
-                tan = 0.433;
+                tan = 0.414;
             }
         }
         let pose = s.pose.unwrap_or_default();

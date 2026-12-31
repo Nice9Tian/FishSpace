@@ -123,6 +123,8 @@ impl Silk {
                 1.
             } else if portrait {
                 ease(frame.lens.z, frame.lens.z * 1.75, dist)
+            } else if frame.room.w == 3. {
+                ease(2.4, 4.1, dist) * ease(-0.01, 0.35, fish.position.y)
             } else {
                 ease(0.41, 0.96, dist)
             };

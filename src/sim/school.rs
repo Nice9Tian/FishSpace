@@ -110,8 +110,12 @@ impl Grid {
             // past the visitor on different tides and turn back into one another.
             let curl = radial.cross(Vec3::Y);
             let orbit = s.orbit;
-            let ring = 1.32 + 1.39 * f.lane;
-            let radius = 2.72 + 1.24 * phase.cos() + 0.87 * (2. * f.lane - 1.);
+            let ring = 1.43 + 1.06 * f.lane + 0.23 * (phase * 0.7).sin();
+            let shoal_height = 1.17
+                + 0.41 * (1.23 * family + radial.x - phase * 0.36).sin()
+                + 0.42 * (2. * f.seed - 1.);
+            height += (shoal_height - height) * orbit * if f.family % 5 == 1 { 0.32 } else { 0.84 };
+            let radius = 2.28 + 1.07 * phase.cos() + 0.87 * (2. * f.lane - 1.);
             let path = radius + (ring - radius) * orbit;
             let sign = if f.family % 5 == 2 { -1. } else { 1. };
             let swirl = sign + (1. - sign) * orbit;
@@ -120,7 +124,7 @@ impl Grid {
                 + radial * ((path - d) * (0.96 + orbit * 1.52)).clamp(-2.4, 1.55)
                 + tide;
             let mut pace =
-                0.59 + f.seed * 0.24 + orbit * 0.36 + (d - path - 0.55).clamp(0., 0.76) * 0.9;
+                0.54 + f.seed * 0.25 + orbit * 0.36 + (d - path - 0.54).clamp(0., 0.82) * 0.97;
             if s.walking > 0.01 {
                 let tail = (p - centre + s.drift * 2.3).with_y(0.);
                 let escort = s.drift * 2.75
@@ -131,16 +135,21 @@ impl Grid {
             }
             // Family affinity leaves a few stray schools outside the gesture.
             let affinity = if f.family % 4 == 3 {
-                0.12
+                0.22
             } else {
-                0.84 + 0.16 * f.seed
+                0.78 + 0.22 * f.seed
             };
             let mut focus = pose.hands[s.hand] + s.velocity * 0.78;
             let mut lead = s.guiding;
             let mut launch = 0.;
             if let Some(c) = s.release {
                 launch = 1. - ease(2.85, 5.45, c.age);
-                focus = c.position();
+                let lag = c.age.min(1.4 * f.lane + 0.49 * f.seed);
+                focus = super::Current {
+                    age: c.age - lag,
+                    ..c
+                }
+                .position();
                 lead = launch;
                 aim += c.direction * 0.62 * launch;
             }
@@ -148,13 +157,15 @@ impl Grid {
                 let delta = focus - p;
                 let r = delta.with_y(0.).length();
                 let dir = delta.with_y(0.).normalize_or(Vec3::X);
-                let lane = 0.33 + f.lane * 0.87;
+                let lane = 0.37 + f.lane * 0.88;
                 let attraction =
                     dir * ((r - lane) * 1.82).clamp(-1.1, 3.6) - dir.cross(Vec3::Y) * 0.72;
                 let strength = affinity * lead;
                 aim = aim.lerp(attraction, strength);
-                height += (focus.y - 0.15 + 0.45 * (height - 0.84) - height) * strength;
-                pace += (0.54 + 0.84 * (r - lane).clamp(0., 1.) + launch * 0.35 - pace) * strength;
+                height += (focus.y - 0.15 + 0.54 * (height - 0.84) - height) * strength;
+                pace += (0.55 + 0.85 * (r - lane).clamp(0., 1.) + launch * (0.19 + 0.21 * f.seed)
+                    - pace)
+                    * strength;
             }
             desire = desire.lerp(aim, join);
             speed += (pace - speed) * join;

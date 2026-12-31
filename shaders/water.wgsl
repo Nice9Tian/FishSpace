@@ -88,7 +88,8 @@ fn ridge(rd:vec3f,radius:f32,lift:f32,soft:f32)->f32 {
     let rd=ray(in.uv);
     let day=f.up.w;
     let origin=f.eye.xyz;
-    let floor_d=min((origin.y+1.56)/max(-rd.y,0.001),75.);
+    let level=select(1.56,0.,f.room.w==3.);
+    let floor_d=min((origin.y+level)/max(-rd.y,0.001),75.);
     let top_d=min((4.86-origin.y)/max(rd.y,0.001),75.);
     let dist=min(floor_d,top_d);
     let blue=vec3f(0.0003,0.042,0.169);
@@ -112,5 +113,15 @@ fn ridge(rd:vec3f,radius:f32,lift:f32,soft:f32)->f32 {
     c+=vec3f(0.17,0.52,0.49)*scatter + vec3f(0.54,0.94,0.88)*sq(scatter);
     let twilight=vec3f(0.0025,0.004,0.029)*sin(PI*day);
     c*=mix(vec3f(0.049,0.05,0.122),vec3f(1.),day*day);
+    if f.room.w==3. && rd.y<0. {
+        let offset=origin.xz+rd.xz*floor_d-f.person.xz;
+        let r=length(offset);
+        c*=1.-0.74*exp(-4.6*dot(offset,offset));
+        let grain=fbm(offset*4.+f.eye.w*0.15);
+        let rippled=r+0.11*grain+0.042*sin(offset.y*8.+f.eye.w);
+        let ring=sq(0.5+0.5*sin(18.*rippled-f.eye.w*2.6));
+        let foam=fbm(offset*16.-f.eye.w*0.29);
+        c+=vec3f(0.054,0.36,0.63)*exp(-2.6*r)*(0.51+ring*(0.2+foam*1.6))*grain;
+    }
     return vec4f(c+twilight+vec3f(0.00054,0.0011,0.003),1.);
 }

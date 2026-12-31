@@ -4,7 +4,9 @@
 mod camera;
 mod gpu;
 mod silk;
+mod visitor;
 use silk::Silk;
+use visitor::Visitor;
 
 use crate::sim::{POPULATION, World};
 use anyhow::{Result, ensure};
@@ -34,6 +36,7 @@ pub struct Renderer {
     water: Program,
     motes: Program,
     silk: Silk,
+    visitor: Visitor,
     reduce: RenderPipeline,
     develop: RenderPipeline,
 }
@@ -90,6 +93,7 @@ impl Renderer {
             ..Default::default()
         }
         .build(d, &[frame.as_entire_binding()]);
+        let visitor = Visitor::new(d, &frame);
         let silk = Silk::new(d, &frame);
         let reduce = Shader {
             name: "bloom",
@@ -115,6 +119,7 @@ impl Renderer {
             water,
             motes,
             silk,
+            visitor,
             reduce,
             develop,
         })
@@ -201,6 +206,11 @@ impl Renderer {
             let mut pass = begin(&mut enc, &screen.scene, Some(&screen.depth));
             self.water.bind(&mut pass);
             pass.draw(0..3, 0..1);
+            if screen.view == View::Stage
+                && let Some(pose) = world.response().pose
+            {
+                self.visitor.draw(&self.queue, &mut pass, pose, frame.eye.w);
+            }
             self.silk
                 .draw(&mut pass, &self.queue, world, &frame, subject);
             self.motes.bind(&mut pass);
@@ -269,7 +279,15 @@ mod tests {
     use super::*;
     #[test]
     fn wgsl() {
-        for shader in [CAUSTIC, WATER, MOTES, BLOOM, DEVELOP, silk::SILK] {
+        for shader in [
+            CAUSTIC,
+            WATER,
+            MOTES,
+            BLOOM,
+            DEVELOP,
+            silk::SILK,
+            visitor::VISITOR,
+        ] {
             let source = [COMMON, shader].concat();
             let module = naga::front::wgsl::parse_str(&source)
                 .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));

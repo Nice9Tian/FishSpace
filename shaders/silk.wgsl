@@ -177,14 +177,15 @@ fn veil(in:Silk,d:Pigment,detail:f32)->vec4f {
     let facing=clamp(abs(dot(normalize(in.normal),view)),0.,1.);
     let pigment=dyeing(in.dye.x,in.dye.y);
     let dist=distance(in.point,f.eye.xyz);
+    let stage=f.room.w==3.;
     let pixels=f.lens.y*in.shape.x/(2.*f.front.w*dist);
     let detail=smoothstep(70.,310.,pixels);
     var c=vec4f(0.);
     if in.uv.z<0.5 { c=vec4f(body(in,pigment,facing,view,detail),1.); }
     else { c=veil(in,pigment,detail); }
-    let falloff=exp(-0.242*max(0.,dist-2.95));
+    let falloff=exp(-0.242*max(0.,dist-select(2.95,5.3,stage)));
     let energy=(0.74+in.shape.y*0.42+0.21*in.dye.y)*(1.+(1.-detail)*0.38);
     let haze=mix(vec3f(0.002,0.008,0.034),vec3f(0.004,0.09,0.22),sq(f.up.w));
     let ink=mix(haze,c.rgb*energy,falloff);
-    return vec4f(ink,c.a*in.dye.w*(1.-smoothstep(5.5,12.,dist)));
+    return vec4f(ink,c.a*in.dye.w*(1.-smoothstep(select(5.5,9.,stage),select(12.,16.,stage),dist)));
 }
