@@ -198,6 +198,8 @@ impl Listener {
                 s.stillness = (s.stillness - DT / 6.).max(0.);
                 s.daylight += response(2.) * (1. - s.daylight);
                 self.bright_from = None;
+                s.drift = Vec3::ZERO;
+                s.velocity = Vec3::ZERO;
                 self.open = false;
                 self.moving = false;
                 self.thrown = false;
@@ -238,6 +240,8 @@ impl Listener {
             s.orbit = 0.;
             s.walking = 0.;
             self.thrown = false;
+            self.moving = false;
+            self.open = false;
             self.sweep = Vec3::ZERO;
             if self.bright_from.is_none() {
                 self.bright_from = Some(s.daylight);
@@ -254,7 +258,10 @@ impl Listener {
         } else if s.startled > 8.5 {
             let rest = 1. - ease(0.065, 0.16, arms.max(feet).max(body));
             s.stillness = (s.stillness + DT * rest / 16.0).min(1.);
-            s.daylight += response(0.15) * (1. - ease(0.09, 1., s.stillness) - s.daylight);
+            // A dropout can desynchronise stillness and the light. Rejoin
+            // the dimming curve with a slew limit instead of a one-frame cut.
+            let error = 1. - ease(0.09, 1., s.stillness) - s.daylight;
+            s.daylight += (response(0.15) * error).clamp(-0.2 * DT, 0.2 * DT);
         }
         if s.startled < 3. {
             return;
@@ -274,6 +281,9 @@ impl Listener {
         };
         if speed(1 - s.hand) > speed(s.hand) + 0.12 && s.guiding < 0.25 {
             s.hand = 1 - s.hand;
+            self.sweep = Vec3::ZERO;
+            s.velocity = Vec3::ZERO;
+            self.thrown = false;
         }
         let i = s.hand;
         let arm = p.hands[i] - p.pelvis;
@@ -289,7 +299,12 @@ impl Listener {
                 let outward = (p.hands[j] - p.pelvis).with_y(0.).normalize_or_zero();
                 (v.hands[j] - v.pelvis).dot(outward) > 0.04
             });
-        let can_lead = !opening && !self.open && !self.moving && !self.thrown && s.orbit < 0.18;
+        let can_lead = s.release.is_none()
+            && !opening
+            && !self.open
+            && !self.moving
+            && !self.thrown
+            && s.orbit < 0.18;
         let follow = if can_lead {
             lift * ease(0.026, 0.12, speed(i))
         } else {
@@ -321,6 +336,82 @@ impl Listener {
             });
             s.guiding = 0.;
             self.thrown = true;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::HZ;
+
+    #[test]
+    fn abrupt_legs_or_rising_cancel_a_slow_lead() {
+        for limb in 0..3 {
+            let mut l = Listener::default();
+            for t in 0..22 * HZ {
+                l.tick(Performance.sample(t as f64 / HZ as f64));
+            }
+            assert!(l.state.guiding > 0.9);
+            let mut p = l.state.pose.unwrap();
+            match limb {
+                0 => p.pelvis.y += 0.5,
+                1 => p.feet[0].z += 0.6,
+                _ => p.elbows[0].x -= 0.56,
+            }
+            for _ in 0..12 {
+                l.tick(Some(p));
+            }
+            assert!(l.state.startled < 0.1 && l.state.daylight < 0.01);
+            assert_eq!(l.state.guiding, 0.);
+            assert!(l.state.release.is_none());
+        }
+    }
+
+    #[test]
+    fn release_is_inferred_on_either_side_and_only_once() {
+        for mirror in [true, false] {
+            let mut l = Listener::default();
+            let mut launches = 0;
+            for t in 0..44 * HZ {
+                let mut p = Performance.sample(t as f64 / HZ as f64).unwrap();
+                if mirror {
+                    p.pelvis.x *= -1.;
+                    for pair in [&mut p.feet, &mut p.hands, &mut p.elbows, &mut p.fingers] {
+                        pair.swap(0, 1);
+                        for v in pair {
+                            v.x *= -1.;
+                        }
+                    }
+                }
+                l.tick(Some(p));
+                if let Some(c) = l.state.release {
+                    if c.age == 0. {
+                        launches += 1;
+                    }
+                    assert_eq!(l.state.hand, usize::from(!mirror));
+                    assert_eq!(c.direction.x < 0., mirror);
+                }
+            }
+            assert_eq!(launches, 1);
+        }
+    }
+
+    #[test]
+    fn reacquire_without_light_jump_or_phantom_motion() {
+        let mut l = Listener::default();
+        for t in 0..16 * HZ {
+            l.tick(Performance.sample(t as f64 / HZ as f64));
+        }
+        for _ in 0..HZ {
+            l.tick(None);
+        }
+        assert!(l.state.pose.is_none() && l.state.daylight > 0.2);
+        for _ in 0..HZ {
+            let prev = l.state.daylight;
+            l.tick(Performance.sample(38.));
+            assert!((l.state.daylight - prev).abs() <= 0.002);
+            assert!(l.state.startled.is_infinite());
         }
     }
 }

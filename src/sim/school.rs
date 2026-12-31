@@ -210,7 +210,9 @@ impl Grid {
             speed,
             alarm,
             show,
-            impulse: impulse.clamp_length_max(1.55),
+            // Widen the pressure shells before limiting the per-tick impulse.
+            // A near pass should bend over several beats, not snap sideways.
+            impulse: impulse.clamp_length_max(0.092),
         }
     }
 }
@@ -227,7 +229,7 @@ pub(super) struct Intent {
 // a non-bouncing normal impulse to each swimmer from the same time slice.
 fn squeeze(f: &Fish, g: &Fish, fallback: Vec3) -> Vec3 {
     let body = f.length + g.length;
-    let mut distance = 0.128 * body + 0.016;
+    let mut distance = 0.153 * body + 0.016;
     let mut axis = Vec3::ZERO;
     let points = [-0.298, -0.134, 0.03, 0.16];
     for u in points {
@@ -241,7 +243,7 @@ fn squeeze(f: &Fish, g: &Fish, fallback: Vec3) -> Vec3 {
         }
     }
     let closing = axis.dot(f.velocity - g.velocity);
-    let push = closing + ((0.12 * body + 0.012) - distance) * 28.;
+    let push = closing + ((0.133 * body + 0.012) - distance) * 22.;
     axis * push.max(0.) * (g.length / body)
 }
 
