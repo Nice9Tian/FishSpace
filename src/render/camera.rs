@@ -74,12 +74,12 @@ impl Frame {
             View::Portrait => {
                 let fish = &w.fish()[subject];
                 let lateral = fish.heading.cross(Vec3::Y).normalize_or(Vec3::X);
-                let aim = fish.position - fish.heading * fish.length * 0.2;
-                eye = aim
-                    + fish.length * (lateral * 1.35 + vec3(0., 0.205, 0.) + fish.heading * 0.19);
+                let aim = fish.position - fish.heading * fish.length * 0.25;
+                eye =
+                    aim + fish.length * (lateral * 1.47 + vec3(0., 0.27, 0.) + fish.heading * 0.28);
                 front = (aim - eye).normalize();
                 right = front.cross(Vec3::Y).normalize();
-                tan = 0.34;
+                tan = 0.365;
                 focus = eye.distance(aim);
                 aperture = 0.009;
             }
@@ -91,10 +91,10 @@ impl Frame {
             }
             View::Stage => {
                 mode = 3.;
-                eye = vec3(0.12, 4.15, 6.32);
+                eye = vec3(1.14, 4.32, 6.51);
                 front = (vec3(0., 0.85, 0.) - eye).normalize();
                 right = front.cross(Vec3::Y).normalize();
-                tan = 0.414;
+                tan = 0.398;
             }
         }
         let pose = s.pose.unwrap_or_default();

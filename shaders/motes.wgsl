@@ -13,10 +13,11 @@ struct Mote {
     var p=vec3f(hash(seed+0.75),hash(seed+2.4),hash(seed+9.8));
     p = (p-0.5)*vec3f(21.,7.,21.)+vec3f(0.,1.7,0.);
     let a=p.z+p.y*0.88+t*0.37;
-    p += vec3f(0.36*sin(a)+0.03*t,0.23*sin(a+p.x),0.24*cos(a));
+    p += vec3f(0.36*sin(a)+0.91*sin(t*0.037),0.23*sin(a+p.x),0.24*cos(a));
     let d=length(p-f.eye.xyz);
     var centre=project(p,p,false);
-    let v=quad(id);
+    let v=quad(id%6u);
+    if id>=6u {centre.x-=select(-2.,2.,centre.x>0.)*centre.w;}
     let r=0.0019+0.0094*pow(size,7.);
     let focus=abs(d-f.lens.z)*f.lens.w;
     let blur=0.005*(1.-smoothstep(0.,1.9,d))+focus;

@@ -1,10 +1,25 @@
 //! Original parametric fish. Only a unit grid is stored for each patch;
 //! silk.wgsl cuts the silhouette, attaches it to the spine and dyes it.
 use super::{camera::Frame, gpu::*};
-use crate::sim::{Fish, LINKS, POPULATION, World, ease};
+use crate::sim::{Fish, LINKS, POPULATION, World, ease, wake::HISTORY};
 use bytemuck::{Pod, Zeroable};
-use glam::{Vec4, vec4};
+use glam::{Vec3, Vec4, vec4};
 use wgpu::*;
+
+pub(super) const WAKE: &str = include_str!("../../shaders/wake.wgsl");
+const COLORS: [Vec4; 4] = [
+    vec4(0.08, 0.84, 0.93, 0.),
+    vec4(0.61, 0.19, 0.92, 0.),
+    vec4(1., 0.39, 0.13, 0.),
+    vec4(0.21, 0.49, 1., 0.),
+];
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Wake {
+    tint: Vec4,
+    knots: [Vec4; HISTORY],
+}
 
 pub(super) const SILK: &str = include_str!("../../shaders/silk.wgsl");
 
@@ -71,6 +86,8 @@ impl Pattern {
 pub(super) struct Silk {
     storage: Buffer,
     program: Program,
+    wakes: Buffer,
+    dust: Program,
     school: Pattern,
     macro_lens: Pattern,
 }
@@ -92,7 +109,23 @@ impl Silk {
             ..Default::default()
         }
         .build(d, &[frame.as_entire_binding(), storage.as_entire_binding()]);
+        let wakes = d.create_buffer(&BufferDescriptor {
+            label: Some("luminescence"),
+            size: (size_of::<Wake>() * (POPULATION + 1)) as u64,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let dust = Shader {
+            name: "luminescence",
+            code: WAKE,
+            depth: Some(false),
+            blend: Some(ADD),
+            ..Default::default()
+        }
+        .build(d, &[frame.as_entire_binding(), wakes.as_entire_binding()]);
         Self {
+            dust,
+            wakes,
             storage,
             program,
             school: Pattern::new(d, 1),
@@ -114,6 +147,10 @@ impl Silk {
                 .distance_squared(eye)
                 .total_cmp(&a.1.position.distance_squared(eye))
         });
+        let mut wakes = vec![Wake {
+            tint: vec4(1., 0.57, 0.19, 1.),
+            knots: w.wakes[0].0,
+        }];
         let mut rigs = Vec::new();
         let mut hero = None;
         for (i, fish) in order {
@@ -124,7 +161,21 @@ impl Silk {
             } else if portrait {
                 ease(frame.lens.z, frame.lens.z * 1.75, dist)
             } else if frame.room.w == 3. {
-                ease(2.4, 4.1, dist) * ease(-0.01, 0.35, fish.position.y)
+                // Dim foreground passers crossing the gesturing arm in the
+                // explanatory film only. Never applied to the projection feeds.
+                let clear = |point: Vec3| {
+                    let ray = point - eye;
+                    let sight = ray.normalize_or_zero();
+                    let across = d.reject_from_normalized(sight).length();
+                    let behind = d.dot(sight) - ray.length();
+                    ease(-0.36, 0.11, behind).max(ease(0.16, 0.42, across))
+                };
+                let witness = w.response().pose.map_or(1., |pose| {
+                    let head = clear(pose.pelvis + Vec3::Y * 0.64);
+                    let arm = clear(frame.hand.truncate());
+                    0.135 + 0.865 * head.min(arm)
+                });
+                ease(2.4, 4.1, dist) * ease(-0.01, 0.35, fish.position.y) * witness
             } else {
                 ease(0.41, 0.96, dist)
             };
@@ -133,6 +184,14 @@ impl Silk {
             }
             let alpha = fish.visibility * fade;
             let rig = Rig::new(fish, alpha);
+            if fish.length > 0.395 {
+                let mut tint = COLORS[rig.dye.x as usize] * fade;
+                tint.w = fish.seed;
+                wakes.push(Wake {
+                    tint,
+                    knots: w.wakes[i + 1].0,
+                });
+            }
             if portrait && i == subject {
                 hero = Some(rig);
                 continue;
@@ -160,5 +219,9 @@ impl Silk {
         if hero.is_some() {
             draw(&self.macro_lens, count..count + 1);
         }
+        q.write_buffer(&self.wakes, 0, bytemuck::cast_slice(&wakes));
+        self.dust.bind(pass);
+        let copies = if frame.room.w == 2. { 2 } else { 1 };
+        pass.draw(0..6 * copies, 0..640 + (wakes.len() as u32 - 1) * 88);
     }
 }

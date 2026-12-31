@@ -270,7 +270,8 @@ impl Renderer {
                 self.silk
                     .draw(&mut pass, &self.queue, world, &frame, subject);
                 self.motes.bind(&mut pass);
-                pass.draw(0..6, 0..8500);
+                let vertices = if screen.view == View::Wall { 12 } else { 6 };
+                pass.draw(0..vertices, 0..8500);
             }
         }
         for (layer, bind) in &screen.bloom {
@@ -344,6 +345,7 @@ mod tests {
             BLOOM,
             DEVELOP,
             silk::SILK,
+            silk::WAKE,
             visitor::VISITOR,
         ] {
             let source = [COMMON, shader].concat();

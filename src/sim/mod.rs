@@ -4,6 +4,8 @@
 mod input;
 mod school;
 mod swimmer;
+pub(crate) mod wake;
+use wake::Wake;
 
 pub use input::{Current, Performance, Pose, PoseSource, Response};
 pub use swimmer::{Fish, Joint, LINKS};
@@ -41,6 +43,7 @@ pub struct World {
     grid: Grid,
     intents: Vec<Intent>,
     fish: Vec<Fish>,
+    pub(crate) wakes: Vec<Wake>,
 }
 
 impl Default for World {
@@ -48,6 +51,7 @@ impl Default for World {
         let mut random = noise(91358);
         Self {
             tick: 0,
+            wakes: vec![Wake::default(); POPULATION + 1],
             listener: Listener::default(),
             grid: Grid::new(),
             intents: Vec::with_capacity(POPULATION),
@@ -101,6 +105,12 @@ impl World {
             if y != f.position.y {
                 f.position.y = y;
                 f.velocity.y = 0.;
+            }
+        }
+        if self.tick.is_multiple_of(wake::STRIDE) {
+            self.wakes[0].hand(&self.listener.state);
+            for (trace, f) in self.wakes[1..].iter_mut().zip(&self.fish) {
+                trace.tail(f);
             }
         }
     }
