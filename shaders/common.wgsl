@@ -78,3 +78,19 @@ fn triangle(id:u32) -> Plane {
     let v=vec2f(f32((id<<1u)&2u),f32(id&2u));
     return Plane(vec4f(v*vec2f(2,-2)+vec2f(-1,1),1.,1.),v);
 }
+
+// A broad sun cone broken into soft fans, with finer moving shafts inside.
+fn shafts(rd:vec3f,dist:f32)->f32 {
+    let t = f.eye.w;
+    let sun = normalize(SUN);
+    let u = normalize(cross(vec3f(0,1,0),sun));
+    let v = cross(sun,u);
+    let a = normalize(vec2f(dot(rd,u)+0.00001,dot(rd,v)));
+    let curtain = noise(a*4.+3.+t*0.047);
+    let streak = fbm(a*14.+0.25*cos(0.31*t)+t*vec2f(0.12,0.13));
+    let detail = noise(a*143.+0.8*sin(t*0.28)+t*0.22);
+    let collimation = exp(-2.45*(1.-dot(rd,sun)));
+    let flux = (0.06+smoothstep(0.1,1.,streak)) * (0.77+detail*0.23);
+    let shadow=0.76+0.36*noise(rd.xz*4.6-t*0.038);
+    return shadow*flux*(0.217+0.72*curtain)*collimation*(1.-exp(-0.23*dist));
+}

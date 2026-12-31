@@ -20,6 +20,7 @@ use wgpu::{
 pub use camera::{Room, View};
 const COMMON: &str = include_str!("../../shaders/common.wgsl");
 const CAUSTIC: &str = include_str!("../../shaders/caustic.wgsl");
+const REEF: &str = include_str!("../../shaders/reef.wgsl");
 const HALL: &str = include_str!("../../shaders/hall.wgsl");
 const WATER: &str = include_str!("../../shaders/water.wgsl");
 const BLOOM: &str = include_str!("../../shaders/bloom.wgsl");
@@ -35,6 +36,9 @@ pub struct Renderer {
     lattice: Buffer,
     caustic: Program,
     water: Program,
+    reef: Program,
+    coast: Buffer,
+    coast_indices: u32,
     hall: RenderPipeline,
     motes: Program,
     silk: Silk,
@@ -94,6 +98,21 @@ impl Renderer {
             ..Default::default()
         }
         .pipeline(d);
+        let reef = Shader {
+            name: "garden",
+            code: REEF,
+            depth: Some(true),
+            blend: Some(BlendState::ALPHA_BLENDING),
+            ..Default::default()
+        }
+        .build(d, &[frame.as_entire_binding()]);
+        indices.clear();
+        grid(&mut indices, 0, 160, 48);
+        for i in 0..512 {
+            grid(&mut indices, 10000 + i * 18, 1, 8);
+        }
+        let coast = buffer(d, &indices, BufferUsages::INDEX);
+        let coast_indices = indices.len() as u32;
         let water = Shader {
             name: "water",
             code: WATER,
@@ -133,6 +152,9 @@ impl Renderer {
             lattice,
             caustic,
             water,
+            reef,
+            coast,
+            coast_indices,
             hall,
             motes,
             silk,
@@ -261,6 +283,18 @@ impl Renderer {
                 self.water.bind(&mut pass);
             }
             pass.draw(0..3, 0..1);
+            if !matches!(screen.view, View::Stage | View::Hall | View::Floor) {
+                self.reef.bind(&mut pass);
+                pass.set_index_buffer(self.coast.slice(..), IndexFormat::Uint32);
+                for i in 0..16 {
+                    let end = if screen.view == View::Wall && i == 8 {
+                        2
+                    } else {
+                        1
+                    };
+                    pass.draw_indexed(0..self.coast_indices, 0, 2 * i..2 * i + end);
+                }
+            }
             if matches!(screen.view, View::Stage | View::Hall)
                 && let Some(pose) = world.response().pose
             {
@@ -338,6 +372,7 @@ mod tests {
     #[test]
     fn wgsl() {
         for shader in [
+            REEF,
             HALL,
             CAUSTIC,
             WATER,

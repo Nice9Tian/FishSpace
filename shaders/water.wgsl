@@ -4,21 +4,6 @@
 
 fn lightmap(q:vec2f) -> f32 {return textureSampleLevel(field,wrap,q,0.).r;}
 
-// A broad sun cone broken into soft fans, with finer moving shafts inside.
-fn shafts(rd:vec3f,dist:f32)->f32 {
-    let t = f.eye.w;
-    let sun = normalize(SUN);
-    let u = normalize(cross(vec3f(0,1,0),sun));
-    let v = cross(sun,u);
-    let a = normalize(vec2f(dot(rd,u)+0.00001,dot(rd,v)));
-    let curtain = noise(a*4.+3.+t*0.047);
-    let streak = fbm(a*14.+0.25*cos(0.31*t)+t*vec2f(0.12,0.13));
-    let detail = noise(a*143.+0.8*sin(t*0.28)+t*0.22);
-    let collimation = exp(-2.45*(1.-dot(rd,sun)));
-    let flux = (0.06+smoothstep(0.1,1.,streak)) * (0.77+detail*0.23);
-    return flux*(0.29+0.69*curtain)*collimation*(1.-exp(-0.23*dist));
-}
-
 // Look up through the underside of the wave field. The critical angle splits
 // the view into reflected water, thin bright folds and an aperture of sky.
 fn surface(rd:vec3f,p:vec2f,dist:f32) -> vec3f {
