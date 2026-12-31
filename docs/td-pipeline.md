@@ -21,7 +21,7 @@
 moviefilein2 → bodytrack1 → select1 (body1/bbox:u, v → tx, ty)
   ├─ 加输入尺寸 → 像素取整 → [-1,1] → cam1 射线与平面求交 → Actor.xyz、geo6 平移
   └─ slope → 取绝对值 → 两轴相加 → filter → 分档 → lag → 截断 → Actor.r
-                                                Actor.xyzw → uActor → glsl1
+                                                Actor 的四个通道 → uActor → glsl1
 ```
 
 这里 `Actor` 为 `x,y,z,r` 四个具名通道，**半径送到 `uActor.w`（GLSL `.a`）**，不是颜色的 `.r`。输入节点读的是测试影片；虽然打开 bbox 置信度，`select1` 只取 `body1` 的两个位置值，没有选择置信度或姿态关键点。未见多人分配、检测丢失时显式禁用的分支。

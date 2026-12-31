@@ -11,6 +11,8 @@
 - 计数边界：五个材料目录共 **1,251** 个内容文件，不含 `.git`；再加 `README_MANIFEST.md`（去重与别名）、`TOE_EVOLUTION_HISTORY.md`（工程台账）为 1,253。独立仓库 `.git` 的内部文件不纳入索引；随 Git 存储变化的文件数不是作品数量。[六篇云文档](../docs/archive-notes/README.md)单独随本仓库保存，不在 1,251 内。
 - 本次以台账附录 A 为底，核对全部工程路径、大小和摘要前缀，重算文件 SHA-256；复核 `rechecked=yes` 的 **37** 项（18 个具名文件 + 19 个关键备份）时还独立解包，比对构建、时间、节点数与适用的像素程序指纹。其余内部字段沿用台账。Git 侧检查 11 个提交中 10 个着色器版本，按[正文口径](td-legacy/README.md)匹配；短指纹用来定位，不能代替全文相等验证。
 
+**可选复核**：有原件时，在仓库根目录用 Python 3.11+ 运行 `python3 reference/verify_archive.py "$ARCHIVE"`（`ARCHIVE` 指向含 `README_MANIFEST.md` 的目录）。[检查脚本](verify_archive.py)只读两张表及原件，核对工程文件摘要、其他资产摘要和计数，报告缺失、差异和未登记文件；不解包、执行或改写历史工程。无原件时仍可[单独核对 A/B 文本](td-legacy/README.md)。
+
 ## 01_TouchDesigner_Main · 看效果还是看输入？
 
 工程选择见[TD 管线](../docs/td-pipeline.md)。下表是 `ffprobe` 视频流信息与抽帧观察，不是实时性能测试。视频均为 1920×1080；帧率指文件，不代表 TD 帧耗。**输入与输出时长不同，不能按同一秒数逐帧配对。**

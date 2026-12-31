@@ -8,12 +8,17 @@ TDImportCache/
 Backup/
 *.skp
 *.skb
+*.obj
+*.mtl
 *.blend
 *.blend1
 *.mp4
 *.mov
 *.tiff
 *.pdf
+*.zip
+*.rar
+*.7z
 *.gdoc
 walk_*.jpg
 tst_*.jpg
