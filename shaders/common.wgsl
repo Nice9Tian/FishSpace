@@ -48,13 +48,15 @@ fn project(p:vec3f, anchor:vec3f, second:bool) -> vec4f {
 fn hash(p:vec2f) -> f32 {
     var r = fract(p.xyx*vec3f(0.1031,0.1030,0.0973));
     r += dot(r,r.yzx + 33.33);
-    return fract((r.x+r.y)*r.z);
+    // Fused operations can undershoot zero by an ulp of the product.
+    // A negative seed followed by pow can poison the entire bloom pyramid.
+    return saturate(fract((r.x+r.y)*r.z));
 }
 fn noise(p:vec2f) -> f32 {
     let i = floor(p);
     var s = fract(p);
     s = s*s*(3.-2.*s);
-    return mix(mix(hash(i),hash(i+vec2f(1,0)),s.x),mix(hash(i+vec2f(0,1)),hash(i+1.),s.x),s.y);
+    return saturate(mix(mix(hash(i),hash(i+vec2f(1,0)),s.x),mix(hash(i+vec2f(0,1)),hash(i+1.),s.x),s.y));
 }
 fn fbm(p:vec2f) -> f32 {
     let r = mat2x2f(1.62,1.26,-1.26,1.62);

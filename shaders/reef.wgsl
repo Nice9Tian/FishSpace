@@ -65,7 +65,8 @@ fn radial(a:f32)->vec2f {return vec2f(sin(a),-cos(a));}
 @fragment fn fs(in:Reef)->@location(0) vec4f {
     let d=distance(in.p,f.eye.xyz);
     let rd=normalize(in.p-f.eye.xyz);
-    let n=normalize(cross(dpdy(in.p),dpdx(in.p)));
+    let area=cross(dpdy(in.p),dpdx(in.p));
+    let n=area*inverseSqrt(max(dot(area,area),1e-18));
     let day=f.up.w;
     let side=dot(n,normalize(SUN));
     let texture=fbm(in.p.xz*3.+in.p.y*1.8);

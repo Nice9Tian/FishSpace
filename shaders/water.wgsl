@@ -90,7 +90,7 @@ fn footsteps(q:vec2f)->vec3f {
         let wave=0.94*exp(-sq((d-0.09)*16.))+0.37*exp(-sq((d+0.11)*19.));
         ripple+=wave*step.w*smoothstep(0.,0.22,age)*(1.-smoothstep(0.21,2.37,age));
     }
-    let dust=0.27+0.87*grain+1.8*pow(foam,6.);
+    let dust=0.27+0.87*grain+1.8*sq(foam*foam*foam);
     return vec3f(0.071,0.48,0.72)*dust*(inner*shimmer*grain*0.58+ripple*grain*0.31);
 }
 
