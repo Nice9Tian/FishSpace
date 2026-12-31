@@ -34,9 +34,14 @@ struct Guest {
         c+=light*star*0.19*smoothstep(0.66,0.94,y);
         if y>0.435 && y<0.514 {c=base+gold*0.047;}
     }
-    if m==1.5 {c+=light*0.22*smoothstep(0.54,1.,y);}
-    if m==0. {c+=gold*0.19+vec3f(0.45,0.69,0.85)*0.09;}
-    if m>=2. {c*=0.08;}
+    if m==1.5 {
+        c+=light*0.21*smoothstep(0.32,1.,y);
+        c+=gold*(0.19*exp(-sq((y-0.83)*95.))+0.27*exp(-sq((y-0.886)*60.)));
+    }
+    if m==0. {c+=(gold*0.34+vec3f(0.45,0.69,0.85)*0.14)*(0.37+0.64*max(0.,dot(n,vec3f(0.27,0.49,0.77))));}
+    if m>=2. {c*=0.128;}
+    if m==3. { c+=vec3f(0.037,0.055,0.083)*exp(-sq((n.z+0.37*n.x-0.83)*13.))*0.33; }
+    if m==4. { c=gold*(0.19+0.59*pow(1.-y,2.)); }
     let gleam=mix(light,gold,0.53*cove);
     c+=gleam*rim*(0.22+0.57*shade);
     let aura=exp(-7.2*distance(f.hand.xyz,p))*f.hand.w;

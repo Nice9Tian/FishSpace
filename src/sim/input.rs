@@ -52,25 +52,35 @@ impl PoseSource for Performance {
     fn sample(&mut self, seconds: f64) -> Option<Pose> {
         let t = seconds as f32;
         let walk = ease(29., 35.5, t);
-        let stride = walk * std::f32::consts::TAU * 3.;
+        let stride = walk * std::f32::consts::PI * 7.;
         let gait = ease(29., 30., t) * (1. - ease(34.5, 35.5, t));
-        let centre = vec3(0.16, 0., 0.35).lerp(vec3(-1.05, 0., -0.86), walk);
-        let lift = 0.009 * (1.53 * t).sin() + 0.024 * gait * (2. * stride).cos();
+        let path = |u: f32| vec3(0.16, 0., 0.35).lerp(vec3(-1.05, 0., -0.86), u);
+        let centre = path(walk);
+        let lift = 0.009 * (1.53 * t).sin() + 0.016 * gait * (2. * stride).cos();
         let mut pose = Pose {
-            pelvis: centre + vec3(0.035 * gait * stride.cos(), 0.94 + lift, 0.),
+            pelvis: centre + vec3(-0.033 * gait * stride.sin(), 0.94 + lift, 0.),
             ..Pose::default()
         };
         let open = ease(35.8, 38.8, t) * (1. - ease(44., 44.55, t));
         for (i, side) in [-1., 1.].into_iter().enumerate() {
-            let step = side * gait * stride.sin();
-            pose.feet[i] = centre
+            // Alternating stance and swing: each planted foot stays in place.
+            let mut planted = 0.;
+            let mut high = 0.;
+            for k in (i..7).step_by(2) {
+                let phase = ease(k as f32, k as f32 + 1., walk * 7.);
+                let step = (k + 2).min(7) as f32 / 7.;
+                planted += (step - planted) * phase;
+                high += (phase * std::f32::consts::PI).sin().max(0.);
+            }
+            pose.feet[i] = path(planted)
                 + vec3(
-                    side * 0.12 - 0.128 * step,
-                    0.04 + 0.105 * (side * stride.cos()).max(0.) * gait,
-                    -0.16 * step,
+                    side * (0.09 + gait * 0.008),
+                    0.044 + high * 0.103,
+                    -0.073 * side * gait,
                 );
+            let step = side * gait * stride.cos();
             let shoulder = pose.pelvis + vec3(0.185 * side, 0.48, 0.);
-            let rest = vec3(0.291 * side, -0.136, -0.128 + step * 0.24);
+            let rest = vec3(0.291 * side, -0.136, -0.088 + step * 0.197);
             let mut wrist = rest.lerp(
                 vec3(0.782 * side, 0.31 + 0.078 * (1.43 * t + side).sin(), -0.207),
                 open,
