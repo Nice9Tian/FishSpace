@@ -1,0 +1,674 @@
+# 白色小人.toe  ·  project1
+# [相对节点] 类型  inputs: .n 原始索引:上游；compinputs 来自 .network
+# 参数摘录：参数名  序列化标志  保存值  [表达式]。保存值不等于运行求值。
+
+## 仿真输入与状态反馈
+
+[constant1] CHOP:constant
+const0name 67108864 fish_count
+const0value 67108864 1500
+rate 201326609 60 me.time.rate
+
+[SpeedRange] CHOP:constant
+const0name 67108864 min
+const0value 67108864 0.03
+rate 201326609 60 me.time.rate
+const1name 67108864 max
+const1value 67108864 1
+
+[Fish_Mass] CHOP:constant
+const0name 67108864 mass
+const0value 67108864 50
+single 67108864 off
+startunit 67108864 samples
+end 67108913 599 op('constant1')[0]-1
+endunit 67108896 samples
+rate 201326609 60 me.time.rate
+
+[World_orgin] CHOP:constant
+const0name 67108864 x
+rate 201326609 60 me.time.rate
+const1name 67108864 y
+const1value 67108864 0
+const2name 67108864 z
+const2value 67108864 0
+
+[WorldSize] CHOP:constant
+const0name 67108864 x
+const0value 67108864 16
+rate 201326609 60 me.time.rate
+const1name 67108864 y
+const1value 67108864 6
+const2name 67108864 z
+const2value 67108864 16
+
+[WorldAABB] CHOP:script  inputs: 0:World_orgin; 1:WorldSize
+callbacks 67108864 script2_callbacks
+
+[express3] CHOP:express  inputs: 0:WorldSize
+limitexpr 67108864 on
+expr0expr 201326609 0 "max(me.inputs[0][0], me.inputs[0][1],me.inputs[0][2])"
+
+[noise1] TOP:noise
+period 67108864 0
+amp 67108896 1
+offset 67108864 0
+mono 67108864 off
+tx 67108913 0 op('WorldSize')['x']/op('express3')[0]
+ty 67108913 0 op('WorldSize')['y']/op('express3')[0]
+tz 67108913 0 op('WorldSize')['z']/op('express3')[0]
+resolutionw 67108913 256 op('constant1')[0]
+resolutionh 67108896 2
+inputfiltertype 67108864 nearest
+filtertype 67108864 nearest
+format 67108864 rgba32float
+
+[feedback1] TOP:feedback  inputs: 0:glsl1
+reset 67108864 on
+inputfiltertype 67108864 nearest
+filtertype 67108864 nearest
+format 67108864 rgba32float
+
+[switch2] TOP:switch  inputs: 0:feedback1; 1:noise1
+index 67108913 0 op('keyboardin1')[0]
+inputfiltertype 67108864 nearest
+filtertype 67108864 nearest
+format 67108864 rgba32float
+
+[glsl1] TOP:glsl  inputs: 1:switch2
+glslversion 67108864 glsl450
+pixeldat 67108864 glsl1_pixel
+computedat 67108864 glsl1_compute
+vec0name 67108864 uTime
+vec0valuex 67108881 0.5 absTime.seconds
+vec0valuey 67108864 0
+vec0valuez 67108864 0
+vec0valuew 67108864 0
+array0name 67108864 uMass
+array0chop 67108864 Fish_Mass
+outputresolution 67108864 custom
+resolutionw 67108913 101 op('constant1')[0]
+resolutionh 67108896 4
+inputfiltertype 67108864 nearest
+filtertype 67108864 nearest
+format 67108864 rgba32float
+vec1name 67108864 uDelta
+vec1valuex 67108881 1 absTime.stepSeconds
+vec1valuey 67108864 0
+vec1valuez 67108864 0
+vec1valuew 67108864 0
+vec2name 67108864 uActor
+vec2valuex 67108913 10 op('Actor')['x']
+vec2valuey 67108913 0 op('Actor')['y']
+vec2valuez 67108913 0 op('Actor')['z']
+vec2valuew 67108913 1 op('Actor')['r']
+vec3name 67108864 uL
+vec3valuex 67108881 0.1 op('L')[0]
+vec3valuey 67108864 0
+vec3valuez 67108864 0
+vec3valuew 67108864 0
+vec4name 67108864 uSpeedRange
+vec4valuex 67108881 0.1 op('SpeedRange')['min']
+vec4valuey 67108881 1 op('SpeedRange')['max']
+vec4valuez 67108864 1
+vec4valuew 67108864 1
+vec5name 67108864 uWorldAABB_max
+vec5valuex 67108881 2 op('WorldAABB')['max_x']
+vec5valuey 67108881 1 op('WorldAABB')['max_y']
+vec5valuez 67108881 2 op('WorldAABB')['max_z']
+vec5valuew 67108864 0
+vec6name 67108864 uWorldAABB_min
+vec6valuex 67108881 1 op('WorldAABB')['min_x']
+vec6valuey 67108881 1 op('WorldAABB')['min_y']
+vec6valuez 67108881 1 op('WorldAABB')['min_z']
+vec6valuew 67108864 1
+
+[glsl1_pixel] DAT:text
+language 67108864 glsl
+extension 67108864 frag
+
+[L] CHOP:constant
+const0value 67108880 1 "1 * op('SpeedRange')['max'] * absTime.stepSeconds"
+rate 201326609 60 me.time.rate
+
+## 感知与位置
+
+[moviefilein2] TOP:moviefilein
+file 201326608 person_stop30s.mp4 app.samplesFolder+'/Map/Banana.tif'
+index 201326609 0 me.time.frame
+timecodeop 201326609 "" tdu.Timecode()
+outputresolution 67108864 fit
+resolutionw 67108864 1280
+resolutionh 67108864 720
+
+[bodytrack1] CHOP:bodytrack
+top 67108864 moviefilein2
+bboxconfidence 67108864 on
+keypoints 67108864 off
+keypointsconfidence 67108864 off
+rotations 67108864 off
+timeslice 67108864 on
+
+[select1] CHOP:select  inputs: 0:bodytrack1
+channames 67108864 "body1/bbox:u body1/bbox:v"
+renameto 67108864 "tx ty"
+
+[constant3] CHOP:constant
+const0name 67108896 sw
+const0value 67108913 1280 op('moviefilein2').par.resolutionw
+rate 201326609 60 me.time.rate
+const1name 67108896 sh
+const1value 67108913 0 op('moviefilein2').par.resolutionh
+
+[merge1] CHOP:merge  inputs: 0:select1; 1:constant3
+
+[panel_inf] CHOP:select  inputs: 0:merge1
+channames 67108864 ^c
+renamefrom 67108864 "u v screenw screenh"
+renameto 67108864 "tx ty sw sh"
+
+[select5] CHOP:select  inputs: 0:panel_inf
+channames 67108864 tx
+
+[select7] CHOP:select  inputs: 0:panel_inf
+channames 67108864 ty
+
+[express1] CHOP:express  inputs: 0:select5; 1:panel_inf
+expr0expr 201326609 0 "int(me.inputVal * me.inputs[1]['sw'])"
+
+[express2] CHOP:express  inputs: 0:select7; 1:panel_inf
+expr0expr 201326641 0 "int(me.inputVal * me.inputs[1]['sh'])"
+
+[math1] CHOP:math  inputs: 0:express1
+fromrange1 67108896 0
+fromrange2 67108913 1280 op('panel_inf')['sw']
+torange1 67108864 -1
+torange2 67108864 1
+
+[math3] CHOP:math  inputs: 0:express2
+fromrange1 67108896 0
+fromrange2 67108913 720 op('panel_inf')['sh']
+torange1 67108896 -1
+torange2 67108896 1
+
+[mouse_loc] CHOP:merge  inputs: 0:math1; 1:math3
+
+[inter_plane] CHOP:constant
+const0name 67108864 x
+rate 201326609 60 me.time.rate
+const1name 67108864 y
+const1value 67108864 -0.8
+const2name 67108864 z
+const2value 67108864 0
+const3name 67108864 x
+const3value 67108864 0
+const4name 67108864 y
+const4value 67108864 1
+const5name 67108864 z
+const5value 67108864 0
+
+[cal_space_loc] CHOP:script  inputs: 0:mouse_loc; 1:inter_plane
+callbacks 67108864 script3_callbacks
+
+[space_loc] CHOP:null  inputs: 0:cal_space_loc
+
+[Actor] CHOP:constant
+const0name 67108896 x
+const0value 67108913 0 op('space_loc')[0]
+startunit 67108864 samples
+end 67108864 1
+rate 201326608 1 me.time.rate
+const1name 67108896 y
+const1value 67108913 -1 op('space_loc')[1]
+const2name 67108896 z
+const2value 67108913 0 op('space_loc')[2]
+const3name 67108896 r
+const3value 67108913 1 op('express5')[0]
+
+## 动作与半径
+
+[slope1] CHOP:slope  inputs: 0:select1
+type 67108864 slacc
+method 67108864 pc
+timeslice 67108864 on
+
+[express4] CHOP:express  inputs: 0:slope1
+expr0expr 201326641 0 abs(me.inputVal)
+
+[select2] CHOP:select  inputs: 0:express4
+channames 67108864 tx
+
+[select3] CHOP:select  inputs: 0:express4
+channames 67108864 ty
+
+[math2] CHOP:math  inputs: 0:select2; 1:select3
+chopop 67108864 add
+
+[filter1] CHOP:filter  inputs: 0:math2
+ramprate 201326609 60 me.time.rate
+timeslice 67108864 on
+
+[script1] CHOP:script  inputs: 0:filter1
+callbacks 67108864 script1_callbacks
+
+[lag1] CHOP:lag  inputs: 0:script1
+lag1 67108864 0.2
+lag2 67108864 5
+timeslice 67108864 on
+
+[express5] CHOP:express  inputs: 0:lag1
+expr0expr 201326609 0 "me.inputVal if me.inputVal>=0.05 else 0"
+
+## 实例化与色彩
+
+[transform2] SOP:transform  (lock on)
+sx 67108864 0.21
+sy 67108864 0.21
+sz 67108864 0.21
+scale 67108864 0.05
+
+[transform1] SOP:transform  inputs: 0:transform2
+sx 67108864 2
+sy 67108864 2
+sz 67108864 2
+
+[Fish_Loc] TOP:crop  inputs: 0:glsl1
+cropbottom 67108864 3
+cropbottomunit 67108864 pixels
+croptop 67108864 4
+croptopunit 67108864 pixels
+inputfiltertype 67108864 nearest
+filtertype 67108864 nearest
+format 67108864 rgba32float
+
+[Fish_Vec] TOP:crop  inputs: 0:glsl1
+cropbottom 67108864 3
+cropbottomunit 67108864 pixels
+croptop 67108864 2
+croptopunit 67108864 pixels
+inputfiltertype 67108864 nearest
+filtertype 67108864 nearest
+format 67108864 rgba32float
+
+[topto1] CHOP:topto
+top 67108864 Fish_Vec
+rate 201326608 12000 me.time.rate
+
+[fish_look] CHOP:script  inputs: 0:topto1
+callbacks 67108864 cal_r
+
+[fish_geo] COMP:geo  compinputs: 0 transform1 in1 SOP
+rord 67108864 xzy
+parentxformsrc 67108864 worldorigin
+instancing 67108864 on
+instancetop 67108864 Fish_Loc
+instanceactive 67108880 "" op('topto1')
+instancetx 67108880 r ''
+instancety 67108864 g
+instancetz 67108864 b
+instancerop 67108864 fish_look
+instancerx 67108864 rx
+instancery 67108864 ry
+instancerz 67108864 rz
+material 67108896 constant2
+
+[noise8] TOP:noise
+seed 67108864 3006
+period 67108864 26
+gain 67108864 1.63
+exp 67108864 2.98
+amp 67108864 2
+offset 67108864 0.731
+mono 67108864 off
+
+[level2] TOP:level  inputs: 0:noise8
+brightness1 67108864 1.03
+lowb 67108864 0.011
+highb 67108864 0.337
+gamma2 67108864 1.65
+clamp 67108864 on
+
+[constant2] MAT:constant
+colormap 67108864 level2
+
+[geo6/filein1] SOP:filein
+file 201326608 <external>/man.obj "app.samplesFolder + '/Geo/dircube.tog'"
+
+[geo6] COMP:geo
+tx 67108913 -1 op('cal_space_loc')[0]
+ty 67108913 0 op('cal_space_loc')[1]
+tz 67108913 1 op('cal_space_loc')[2]
+sx 67108864 0.1
+sy 67108864 0.1
+sz 67108864 0.1
+instancetx 67108864 [-2,2,-2,2]
+instancety 67108864 [-2,2,2,-2]
+instancetz 67108864 [0,0,0,0]
+material 67108864 constant4
+
+## 相机与合成
+
+[cam1] COMP:cam
+tx 67108864 0.142831
+ty 67108864 -3.55155
+tz 67108864 5.12069
+rx 67108864 321.619
+ry 67108864 -0.662682
+rz 67108864 0
+px 67108864 -0.213723
+py 67108864 3.1562
+pz 67108864 -11.3411
+parentxformsrc 67108864 worldorigin
+orthowidth 67108864 1
+aperture 67108864 44.1
+far 67108864 999
+winsize 67108864 1.21
+premultrgbbyalpha 67108864 off
+fogcolorr 67108864 0
+fogcolorg 67108864 0
+fogcolorb 67108864 0
+
+[cam2] COMP:cam
+tx 67108864 -3.43587
+ty 67108864 -0.305052
+tz 67108864 2.63511
+rx 67108864 362.65
+ry 67108864 445.281
+rz 67108864 -0.0212323
+px 67108864 1.10935
+py 67108864 0.732473
+pz 67108864 -6.27471
+orthowidth 67108864 1
+aperture 67108864 44.1
+near 67108864 0.1
+far 67108864 9999
+winsize 67108864 1.21
+
+[cam3] COMP:cam
+xord 67108864 rts
+tx 67108864 0
+ty 67108864 0
+tz 67108864 -1
+rx 67108864 15
+ry 67108864 0
+rz 67108864 0
+parentxformsrc 67108864 worldorigin
+orthowidth 67108864 1
+fov 67108864 67
+aperture 67108864 44.1
+near 67108864 0.0001
+premultrgbbyalpha 67108864 off
+fogfar 67108864 0
+fogcolorr 67108864 0
+fogcolorg 67108864 0
+fogcolorb 67108864 0
+fogalpha 67108864 1
+
+[render2] TOP:render
+camera 67108864 cam2
+geometry 67108864 "fish_geo geo6"
+resolutionw 67108864 1920
+resolutionh 67108864 1080
+filtertype 67108864 nearest
+format 67108864 rgba16float
+
+[depth1] TOP:depth
+op 67108864 render2
+pixelformat 67108864 rgba32float
+depthspace 67108864 cameraspace
+filtertype 67108864 nearest
+
+[level1] TOP:level  inputs: 0:depth1
+inhigh 67108864 4
+outlow 67108864 2
+gamma2 67108864 0.25
+opacity 67108864 1.5
+brightness2 67108864 1.5
+inputfiltertype 67108864 nearest
+filtertype 67108864 nearest
+format 67108864 rgba8fixed
+
+[constant5] TOP:constant
+colorr 67108864 0
+colorg 67108864 0.182206
+colorb 67108864 0.351
+alpha 67108864 0
+resolutionw 67108864 1280
+resolutionh 67108864 720
+
+[matte1] TOP:matte  inputs: 0:render2; 1:constant5; 2:level1
+mattechannel 67108864 rgbaverage
+inputfiltertype 67108864 nearest
+format 67108864 rgba16float
+
+[out1] TOP:out  inputs: 0:matte1
+
+[moviefileout1] TOP:moviefileout  inputs: 0:out1
+videocodec 67108864 h264nvgpu
+file 201326608 outputfish_2.mov "'TDMovieOut' + me.fileSuffix"
+fps 201326609 0 me.time.rate
+
+# 前后.toe  ·  project1  ·  对照摘录
+
+[moviefilein2] TOP:moviefilein  (lock on)
+file 16 personwalk.mp4 app.samplesFolder+'/Map/Banana.tif'
+speed 0 0.484
+outputresolution 0 fit
+resolutionw 0 1280
+resolutionh 0 720
+
+[lag1] CHOP:lag  inputs: 0:script1
+lag1 0 0.2
+lag2 0 5
+threshold 0 0
+timeslice 0 on
+
+[L] CHOP:constant
+const0value 16 1 "1 * op('SpeedRange')['max'] * absTime.stepSeconds"
+
+[render2] TOP:render
+camera 0 cam3
+geometry 0 fish_geo
+resolutionw 0 1280
+resolutionh 0 720
+filtertype 0 nearest
+format 0 rgba16float
+
+# for 2023.toe  ·  project1  ·  对照摘录
+
+[moviefilein2] TOP:moviefilein
+file 201326608 personwalk.mp4 app.samplesFolder+'/Map/Banana.tif'
+speed 67108864 0.484
+index 201326609 0 me.time.frame
+timecodeop 201326609 "" tdu.Timecode()
+outputresolution 67108864 fit
+resolutionw 67108864 1280
+resolutionh 67108864 720
+
+[L] CHOP:constant
+const0value 67108880 1 "1 * op('SpeedRange')['max'] * absTime.stepSeconds"
+rate 201326609 60 me.time.rate
+
+[render2] TOP:render
+camera 67108864 cam3
+geometry 67108864 fish_geo
+resolutionw 67108864 4800
+resolutionh 67108864 3600
+filtertype 67108864 nearest
+format 67108864 rgba16float
+
+[out1] TOP:out  inputs: 0:matte1
+
+# 鱼躲避.toe  ·  project1  ·  对照摘录
+
+[constant1] CHOP:constant
+const0name 0 fish_count
+const0value 0 6000
+
+[WorldSize] CHOP:constant
+const0name 0 x
+const0value 0 25
+const1name 0 y
+const1value 0 6
+const2name 0 z
+const2value 0 25
+
+[Fish_Mass] CHOP:constant
+const0name 0 mass
+const0value 0 50
+single 0 off
+startunit 0 samples
+end 49 599 op('constant1')[0]-1
+endunit 32 samples
+
+[SpeedRange] CHOP:constant
+const0name 0 min
+const0value 0 0.03
+const1name 0 max
+const1value 0 1
+
+[Actor] CHOP:constant
+const0name 32 x
+const0value 49 0 op('space_loc')[0]
+startunit 0 samples
+end 0 1
+rate 16 1 me.time.rate
+const1name 32 y
+const1value 49 -1 op('space_loc')[1]
+const2name 32 z
+const2value 49 0 op('space_loc')[2]
+const3name 32 r
+const3value 32 0
+
+[panel_inf] CHOP:select  inputs: 0:container1/out1
+channames 0 ^c
+renamefrom 0 "u v screenw screenh"
+renameto 0 "tx ty sw sh"
+
+[moviefilein1] TOP:moviefilein
+file 16 <external>/face.mp4 app.samplesFolder+'/Map/Banana.tif'
+hwdecode 0 off
+outputresolution 0 custom
+resolutionw 0 720
+resolutionh 0 480
+format 0 rgba8fixed
+
+[nvbackground1] TOP:nvbackground  inputs: 0:moviefilein1
+mode 0 performance
+inputfiltertype 0 nearest
+filtertype 0 nearest
+format 0 rgb10a2fixed
+
+[analyze1] TOP:analyze  inputs: 0:nvbackground1
+scope 0 rows
+
+[analyze2] TOP:analyze  inputs: 0:nvbackground1
+scope 0 columns
+
+[topto2] CHOP:topto
+top 0 analyze1
+r 0 ""
+g 0 ""
+b 0 ""
+activechannel 0 alpha
+rgbaunit 0 u256
+
+[topto3] CHOP:topto
+top 0 analyze2
+r 0 ""
+g 0 ""
+b 0 ""
+activechannel 0 alpha
+rgbaunit 0 u256
+
+[noise1] TOP:noise
+period 0 0
+amp 49 1 op('express3')[0]/4
+offset 0 0
+mono 0 off
+sx 17 1 op('WorldSize')['x']/op('express3')[0]
+sy 17 1 op('WorldSize')['y']/op('express3')[0]
+sz 17 1 op('WorldSize')['z']/op('express3')[0]
+resolutionw 49 256 op('constant1')[0]
+resolutionh 32 2
+inputfiltertype 0 nearest
+filtertype 0 nearest
+format 0 rgba32float
+
+[glsl1] TOP:glsl  inputs: 1:switch2
+glslversion 0 glsl450
+pixeldat 0 glsl1_pixel
+computedat 0 glsl1_compute
+vec0name 0 uTime
+vec0valuex 17 0.5 absTime.seconds
+vec0valuey 0 0
+vec0valuez 0 0
+vec0valuew 0 0
+array0name 0 uMass
+array0chop 0 Fish_Mass
+outputresolution 0 custom
+resolutionw 49 101 op('constant1')[0]
+resolutionh 32 4
+inputfiltertype 0 nearest
+filtertype 0 nearest
+format 0 rgba32float
+vec1name 0 uDelta
+vec1valuex 17 1 absTime.stepSeconds
+vec1valuey 0 0
+vec1valuez 0 0
+vec1valuew 0 0
+vec2name 0 uActor
+vec2valuex 49 10 op('Actor')['x']
+vec2valuey 49 0 op('Actor')['y']
+vec2valuez 49 0 op('Actor')['z']
+vec2valuew 49 1 op('Actor')['r']
+vec3name 0 uSpeedRange
+vec3valuex 17 0.1 op('SpeedRange')['min']
+vec3valuey 17 1 op('SpeedRange')['max']
+vec3valuez 0 1
+vec3valuew 0 1
+vec4name 0 uWorldAABB_max
+vec4valuex 17 2 op('WorldAABB')['max_x']
+vec4valuey 17 1 op('WorldAABB')['max_y']
+vec4valuez 17 2 op('WorldAABB')['max_z']
+vec4valuew 0 0
+vec5name 0 uWorldAABB_min
+vec5valuex 17 1 op('WorldAABB')['min_x']
+vec5valuey 17 1 op('WorldAABB')['min_y']
+vec5valuez 17 1 op('WorldAABB')['min_z']
+vec5valuew 0 1
+
+[glsl1_pixel] DAT:text
+file 0 <external>/glsl1_pixel.frag
+language 0 glsl
+extension 0 frag
+
+[cam1] COMP:cam
+tx 0 0
+ty 0 2
+tz 0 0.2
+rx 0 270
+ry 0 0
+rz 0 0
+parentxformsrc 0 worldorigin
+orthowidth 0 1
+aperture 0 44.1
+far 0 999
+winsize 0 1.21
+premultrgbbyalpha 0 off
+fogcolorr 0 0
+fogcolorg 0 0
+fogcolorb 0 0
+
+[render1] TOP:render
+camera 0 cam3
+geometry 0 fish_geo
+antialias 0 aa32
+bgcolorr 0 0.37464
+bgcolorg 0 0.754037
+bgcolorb 0 0.892
+bgcolora 0 0.3
+resolutionw 0 1080
+resolutionh 0 1080
+fillmode 0 height
+format 0 rgba16float

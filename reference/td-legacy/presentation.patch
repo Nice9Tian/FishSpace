@@ -1,0 +1,39 @@
+--- a/glsl1_pixel.frag
++++ b/glsl1_pixel.frag
+@@ -5,6 +5,7 @@
+ // ----------------------------------------------------------------
+ uniform float uTime;
+ uniform float uDelta;
++uniform vec3 uL;
+ uniform vec2 uSpeedRange;
+ uniform vec3 uWorldAABB_max;
+ uniform vec3 uWorldAABB_min;
+@@ -95,6 +96,7 @@
+     vec3 pVec    = prevVec.rgb;
+     vec3 pLoc    = prevLoc.rgb;
+
++    float l = uL.r;
+     float maxSpeed = uSpeedRange.y;
+     float minSpeed = uSpeedRange.x;
+
+@@ -105,19 +107,7 @@
+     float fishMass = uMass[fishID];
+     float massFactor = clamp(fishMass / 10.0, 0.1, 5.0); // 标准化质量因子，范围0.1-2.0
+
+-    // 计算动态到达阈值：基于最大速度、帧时间和转向能力
+-    // l 表示鱼认为"已到达目标点"的距离阈值
+-    //
+-    // 考虑因素：
+-    // 1. 速度×时间：一帧内能移动的距离
+-    // 2. 转向插值：最慢转向率 baseTurnRate=0.01（高速时）/ massFactor（最大5.0）= 0.002
+-    //    转向越慢，需要更大的到达阈值，否则会在目标点附近绕圈
+-    // 3. 质量影响：大鱼转向慢，需要更大的阈值
+-    float worstCaseTurnRate = 0.01 / massFactor; // 最慢转向率（高速非惊吓状态）
+-    float turnFactor = 1.0 / max(worstCaseTurnRate, 0.001); // 转向越慢，因子越大
+-    float l = maxSpeed * uDelta * (2.0 + turnFactor * 0.1); // 基础2倍 + 转向补偿
+-
+-    // 距离计算
++// 距离计算
+     vec3 vecActorCenterToLoc = pLoc - actorCenterLoc;
+     float distToActorCenter = length(vecActorCenterToLoc);
+     float distToSurface = distToActorCenter - actorR;
