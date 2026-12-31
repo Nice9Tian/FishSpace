@@ -69,6 +69,9 @@ impl World {
 
     /// Advance to the nearest fixed tick, never stepping backwards or using wall time.
     pub fn advance(&mut self, seconds: f64, source: &mut impl PoseSource) {
+        if self.tick == 0 && self.listener.state.pose.is_none() {
+            self.listener.state.pose = source.sample(0.).filter(Pose::valid);
+        }
         while self.tick < (seconds * HZ as f64).round() as u64 {
             self.step(source.sample((self.tick + 1) as f64 / HZ as f64));
         }

@@ -20,6 +20,7 @@ use wgpu::{
 pub use camera::{Room, View};
 const COMMON: &str = include_str!("../../shaders/common.wgsl");
 const CAUSTIC: &str = include_str!("../../shaders/caustic.wgsl");
+const HALL: &str = include_str!("../../shaders/hall.wgsl");
 const WATER: &str = include_str!("../../shaders/water.wgsl");
 const BLOOM: &str = include_str!("../../shaders/bloom.wgsl");
 const DEVELOP: &str = include_str!("../../shaders/develop.wgsl");
@@ -34,6 +35,7 @@ pub struct Renderer {
     lattice: Buffer,
     caustic: Program,
     water: Program,
+    hall: RenderPipeline,
     motes: Program,
     silk: Silk,
     visitor: Visitor,
@@ -41,7 +43,14 @@ pub struct Renderer {
     develop: RenderPipeline,
 }
 
+struct Mockup {
+    disk: Screen,
+    band: Screen,
+    mapping: BindGroup,
+}
+
 pub struct Screen {
+    mockup: Option<Box<Mockup>>,
     view: View,
     scene: TextureView,
     depth: TextureView,
@@ -78,6 +87,13 @@ impl Renderer {
             ..Default::default()
         }
         .build(d, &[frame.as_entire_binding()]);
+        let hall = Shader {
+            name: "room",
+            code: HALL,
+            depth: Some(false),
+            ..Default::default()
+        }
+        .pipeline(d);
         let water = Shader {
             name: "water",
             code: WATER,
@@ -117,6 +133,7 @@ impl Renderer {
             lattice,
             caustic,
             water,
+            hall,
             motes,
             silk,
             visitor,
@@ -170,7 +187,36 @@ impl Renderer {
         ];
         bindings.extend(bloom.iter().map(|b| Tex(&b.0)));
         let develop = group(d, &self.develop, &bindings);
+        let mockup = if view == View::Hall {
+            let n = h.clamp(800, 2048);
+            let disk = self.screen(View::Floor, n, n, 1)?;
+            let band = self.screen(View::Wall, n * 4, n * 4 / 5, 1)?;
+            let wrap = d.create_sampler(&SamplerDescriptor {
+                address_mode_u: AddressMode::Repeat,
+                mag_filter: FilterMode::Linear,
+                min_filter: FilterMode::Linear,
+                ..Default::default()
+            });
+            let mapping = group(
+                d,
+                &self.hall,
+                &[
+                    self.frame.as_entire_binding(),
+                    Tex(&disk.output),
+                    Tex(&band.output),
+                    S(&wrap),
+                ],
+            );
+            Some(Box::new(Mockup {
+                disk,
+                band,
+                mapping,
+            }))
+        } else {
+            None
+        };
         Ok(Screen {
+            mockup,
             view,
             scene,
             depth,
@@ -184,6 +230,10 @@ impl Renderer {
     /// before advancing the sensor/simulation clock. No GPU wait or readback.
     pub fn draw(&mut self, world: &World, screen: &Screen, subject: usize) -> Result<()> {
         ensure!(subject < POPULATION, "invalid portrait subject");
+        if let Some(pair) = &screen.mockup {
+            self.draw(world, &pair.disk, subject)?;
+            self.draw(world, &pair.band, subject)?;
+        }
         let size = screen.scene.texture().size();
         let frame = Frame::new(
             world,
@@ -196,7 +246,7 @@ impl Renderer {
         self.queue
             .write_buffer(&self.frame, 0, bytemuck::bytes_of(&frame));
         let mut enc = self.device.create_command_encoder(&Default::default());
-        {
+        if screen.mockup.is_none() {
             let mut pass = begin(&mut enc, &self.atlas, None);
             self.caustic.bind(&mut pass);
             pass.set_index_buffer(self.lattice.slice(..), IndexFormat::Uint32);
@@ -204,17 +254,24 @@ impl Renderer {
         }
         {
             let mut pass = begin(&mut enc, &screen.scene, Some(&screen.depth));
-            self.water.bind(&mut pass);
+            if let Some(pair) = &screen.mockup {
+                pass.set_pipeline(&self.hall);
+                pass.set_bind_group(0, &pair.mapping, &[]);
+            } else {
+                self.water.bind(&mut pass);
+            }
             pass.draw(0..3, 0..1);
-            if screen.view == View::Stage
+            if matches!(screen.view, View::Stage | View::Hall)
                 && let Some(pose) = world.response().pose
             {
                 self.visitor.draw(&self.queue, &mut pass, pose, frame.eye.w);
             }
-            self.silk
-                .draw(&mut pass, &self.queue, world, &frame, subject);
-            self.motes.bind(&mut pass);
-            pass.draw(0..6, 0..8500);
+            if screen.mockup.is_none() {
+                self.silk
+                    .draw(&mut pass, &self.queue, world, &frame, subject);
+                self.motes.bind(&mut pass);
+                pass.draw(0..6, 0..8500);
+            }
         }
         for (layer, bind) in &screen.bloom {
             let mut pass = begin(&mut enc, layer, None);
@@ -280,6 +337,7 @@ mod tests {
     #[test]
     fn wgsl() {
         for shader in [
+            HALL,
             CAUSTIC,
             WATER,
             MOTES,

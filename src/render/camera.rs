@@ -32,6 +32,8 @@ pub enum View {
     Portrait,
     /// Third person witness of the live joint input (not a projector output).
     Stage,
+    /// Off-axis installation mockup using both actual master textures.
+    Hall,
 }
 
 #[repr(C)]
@@ -80,6 +82,12 @@ impl Frame {
                 tan = 0.34;
                 focus = eye.distance(aim);
                 aperture = 0.009;
+            }
+            View::Hall => {
+                mode = 4.;
+                eye = vec3(0., room.eye_height + 0.38, room.radius * 0.91);
+                front = vec3(0., -0.089, -1.).normalize();
+                tan = 0.714;
             }
             View::Stage => {
                 mode = 3.;

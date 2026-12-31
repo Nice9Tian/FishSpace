@@ -15,7 +15,7 @@ pub struct Pose {
 }
 
 impl Pose {
-    fn valid(&self) -> bool {
+    pub(super) fn valid(&self) -> bool {
         std::iter::once(&self.pelvis)
             .chain(&self.elbows)
             .chain(&self.hands)
