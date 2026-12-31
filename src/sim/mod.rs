@@ -43,6 +43,7 @@ pub struct World {
     grid: Grid,
     intents: Vec<Intent>,
     fish: Vec<Fish>,
+    pub(crate) steps: wake::Steps,
     pub(crate) wakes: Vec<Wake>,
 }
 
@@ -51,6 +52,7 @@ impl Default for World {
         let mut random = noise(91358);
         Self {
             tick: 0,
+            steps: wake::Steps::default(),
             wakes: vec![Wake::default(); POPULATION + 1],
             listener: Listener::default(),
             grid: Grid::new(),
@@ -84,6 +86,7 @@ impl World {
     pub fn step(&mut self, sample: Option<Pose>) {
         self.tick += 1;
         self.listener.tick(sample);
+        self.steps.update(&self.listener.state);
         self.grid.rebuild(&self.fish);
         self.intents.clear();
         let t = self.time() as f32;

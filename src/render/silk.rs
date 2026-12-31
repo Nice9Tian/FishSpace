@@ -6,6 +6,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Vec3, Vec4, vec4};
 use wgpu::*;
 
+pub(super) const BOUNCE: &str = include_str!("../../shaders/bounce.wgsl");
 pub(super) const WAKE: &str = include_str!("../../shaders/wake.wgsl");
 const COLORS: [Vec4; 4] = [
     vec4(0.08, 0.84, 0.93, 0.),
@@ -31,17 +32,19 @@ struct Rig {
     spine: [[Vec4; 3]; LINKS + 1],
 }
 
+fn pigment(f: &Fish) -> usize {
+    if f.length > 0.57 {
+        [2, 0, 1, 3][f.family % 4]
+    } else if f.seed < 0.72 {
+        [0, 3, 0, 3, 1, 2, 0, 1][f.family % 8]
+    } else {
+        (f.seed * 19.) as usize % 4
+    }
+}
 impl Rig {
     fn new(f: &Fish, alpha: f32) -> Self {
-        let palette = if f.length > 0.57 {
-            [2, 0, 1, 3][f.family % 4]
-        } else if f.seed < 0.72 {
-            [0, 3, 0, 3, 1, 2, 0, 1][f.family % 8]
-        } else {
-            (f.seed * 19.) as usize % 4
-        };
         Self {
-            dye: vec4(palette as f32, f.seed, f.phase, alpha),
+            dye: vec4(pigment(f) as f32, f.seed, f.phase, alpha),
             shape: vec4(f.length, f.effort, 0., 0.),
             spine: f
                 .joints()
@@ -86,6 +89,8 @@ impl Pattern {
 pub(super) struct Silk {
     storage: Buffer,
     program: Program,
+    bounce: Program,
+    lights: Buffer,
     wakes: Buffer,
     dust: Program,
     school: Pattern,
@@ -123,13 +128,49 @@ impl Silk {
             ..Default::default()
         }
         .build(d, &[frame.as_entire_binding(), wakes.as_entire_binding()]);
+        let bounce = Shader {
+            name: "reflected light",
+            code: BOUNCE,
+            blend: Some(ADD),
+            attributes: &vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4],
+            step_mode: VertexStepMode::Instance,
+            ..Default::default()
+        }
+        .build(d, &[frame.as_entire_binding()]);
+        let lights = d.create_buffer(&BufferDescriptor {
+            label: Some("light footprints"),
+            size: (size_of::<[Vec4; 3]>() * POPULATION) as u64,
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         Self {
+            bounce,
+            lights,
             dust,
             wakes,
             storage,
             program,
             school: Pattern::new(d, 1),
             macro_lens: Pattern::new(d, 4),
+        }
+    }
+
+    pub fn illuminate(&self, pass: &mut RenderPass, q: &Queue, w: &World) {
+        let mut sources = Vec::with_capacity(POPULATION);
+        for f in w.fish().iter().filter(|f| f.visibility > 0.001) {
+            let mut color = COLORS[pigment(f)];
+            color.w = f.effort;
+            sources.push([
+                f.position.extend(f.length),
+                f.heading.extend(f.visibility),
+                color,
+            ]);
+        }
+        if !sources.is_empty() {
+            q.write_buffer(&self.lights, 0, bytemuck::cast_slice(&sources));
+            self.bounce.bind(pass);
+            pass.set_vertex_buffer(0, self.lights.slice(..));
+            pass.draw(0..6, 0..sources.len() as u32);
         }
     }
 

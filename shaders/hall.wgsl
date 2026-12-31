@@ -44,7 +44,7 @@ fn emission(screen:texture_2d<f32>,uv:vec2f)->vec3f {
         }
         c=emission(disk,uv)*(0.79+0.04*dust);
         c+=spill/12.*falloff*(1.-smoothstep(h*0.7,h,-wall.y))*0.135;
-        c*=1.-0.89*exp(-shadow*shadow);
+        c*=contact(p)*(1.-0.74*f.feet[0].w*exp(-shadow*shadow));
         c*=smoothstep(0.,0.033,r-length(p));
     } else if wall.y<h {
         let uv=vec2f(azimuth,1.-wall.y/h);

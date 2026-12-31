@@ -88,6 +88,7 @@ pub(super) struct Shader<'a> {
     pub blend: Option<BlendState>,
     pub attributes: &'a [VertexAttribute],
     pub format: TextureFormat,
+    pub step_mode: VertexStepMode,
 }
 impl Default for Shader<'_> {
     fn default() -> Self {
@@ -98,6 +99,7 @@ impl Default for Shader<'_> {
             blend: None,
             attributes: &[],
             format: HDR,
+            step_mode: VertexStepMode::Vertex,
         }
     }
 }
@@ -119,7 +121,7 @@ impl Shader<'_> {
         if !self.attributes.is_empty() {
             bufs.push(VertexBufferLayout {
                 array_stride: self.attributes.iter().map(|a| a.format.size()).sum(),
-                step_mode: VertexStepMode::Vertex,
+                step_mode: self.step_mode,
                 attributes: self.attributes,
             });
         }

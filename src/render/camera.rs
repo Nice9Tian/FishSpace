@@ -47,6 +47,8 @@ pub(super) struct Frame {
     pub lens: Vec4,
     pub person: Vec4,
     pub hand: Vec4,
+    pub feet: [Vec4; 2],
+    pub steps: [Vec4; 4],
 }
 
 impl Frame {
@@ -93,10 +95,10 @@ impl Frame {
             }
             View::Stage => {
                 mode = 3.;
-                eye = vec3(1.14, 4.32, 6.51);
-                front = (vec3(0., 0.85, 0.) - eye).normalize();
+                eye = vec3(1.19, 4.68, 6.17);
+                front = (vec3(-0.09, 0.97, -0.19) - eye).normalize();
                 right = front.cross(Vec3::Y).normalize();
-                tan = 0.398;
+                tan = 0.375;
             }
         }
         let pose = s.pose.unwrap_or_default();
@@ -109,6 +111,10 @@ impl Frame {
             lens: Vec4::new(width as f32, height as f32, focus, aperture),
             person: pose.pelvis.extend(s.orbit),
             hand: pose.hands[s.hand].extend(s.guiding),
+            feet: pose
+                .feet
+                .map(|p| p.extend(if s.pose.is_some() { 1. } else { 0. })),
+            steps: w.steps.ripples,
         }
     }
 }

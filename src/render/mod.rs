@@ -33,6 +33,7 @@ pub struct Renderer {
     pub room: Room,
     frame: Buffer,
     atlas: TextureView,
+    reflected: TextureView,
     lattice: Buffer,
     caustic: Program,
     water: Program,
@@ -73,6 +74,7 @@ impl Renderer {
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let reflected = texture(d, 768, 768, HDR);
         let atlas = texture(d, 1536, 1536, HDR);
         let mut indices = Vec::new();
         grid(&mut indices, 0, 512, 512);
@@ -119,7 +121,15 @@ impl Renderer {
             depth: Some(false),
             ..Default::default()
         }
-        .build(d, &[frame.as_entire_binding(), Tex(&atlas), S(&linear)]);
+        .build(
+            d,
+            &[
+                frame.as_entire_binding(),
+                Tex(&atlas),
+                S(&linear),
+                Tex(&reflected),
+            ],
+        );
         let motes = Shader {
             name: "plankton",
             code: MOTES,
@@ -149,6 +159,7 @@ impl Renderer {
             room: Room::default(),
             frame,
             atlas,
+            reflected,
             lattice,
             caustic,
             water,
@@ -273,6 +284,9 @@ impl Renderer {
             self.caustic.bind(&mut pass);
             pass.set_index_buffer(self.lattice.slice(..), IndexFormat::Uint32);
             pass.draw_indexed(0..512 * 512 * 6, 0, 0..1);
+            drop(pass);
+            let mut pool = begin(&mut enc, &self.reflected, None);
+            self.silk.illuminate(&mut pool, &self.queue, world);
         }
         {
             let mut pass = begin(&mut enc, &screen.scene, Some(&screen.depth));
@@ -381,6 +395,7 @@ mod tests {
             DEVELOP,
             silk::SILK,
             silk::WAKE,
+            silk::BOUNCE,
             visitor::VISITOR,
         ] {
             let source = [COMMON, shader].concat();

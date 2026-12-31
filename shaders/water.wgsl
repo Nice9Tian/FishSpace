@@ -1,5 +1,6 @@
 @group(0) @binding(1) var field:texture_2d<f32>;
 @group(0) @binding(2) var wrap:sampler;
+@group(0) @binding(3) var reflected:texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) id:u32)->Plane {return triangle(id);}
 
 fn lightmap(q:vec2f) -> f32 {return textureSampleLevel(field,wrap,q,0.).r;}
@@ -69,13 +70,37 @@ fn ridge(rd:vec3f,radius:f32,lift:f32,soft:f32)->f32 {
     return 1.-smoothstep(-soft,soft,p.y-y);
 }
 
+// A low, turbulent glimmer, briefly pushed into waves by actual footfalls.
+// The shadows are only for review, never projected onto the real person.
+fn footsteps(q:vec2f)->vec3f {
+    let t=f.eye.w;
+    let p=q-f.person.xz;
+    let r=length(p);
+    if r>4.5 {return vec3f(0.);}
+    let grain=fbm(q*5.6+t*vec2f(0.015,-0.086));
+    let foam=noise(q*32.-grain*3.);
+    let warp=0.154*(grain-0.5)+0.02*foam;
+    let inner=exp(-r*2.14)*f.feet[0].w;
+    let shimmer=0.18+0.82*sq(sin(7.2*(r+warp)-t*0.69));
+    var ripple=0.;
+    for(var i=0;i<4;i++) {
+        let step=f.steps[i];
+        let age=step.z;
+        let d=distance(q,step.xy)+warp-0.67*age;
+        let wave=0.94*exp(-sq((d-0.09)*16.))+0.37*exp(-sq((d+0.11)*19.));
+        ripple+=wave*step.w*smoothstep(0.,0.22,age)*(1.-smoothstep(0.21,2.37,age));
+    }
+    let dust=0.27+0.87*grain+1.8*pow(foam,6.);
+    return vec3f(0.071,0.48,0.72)*dust*(inner*shimmer*grain*0.58+ripple*grain*0.31);
+}
+
 @fragment fn fs(in:Plane)->@location(0) vec4f {
     let rd=ray(in.uv);
     let day=f.up.w;
     let origin=f.eye.xyz;
     let level=select(1.56,0.,f.room.w==3.);
     let floor_d=min((origin.y+level)/max(-rd.y,0.001),75.);
-    let top_d=min((4.86-origin.y)/max(rd.y,0.001),75.);
+    let top_d=select(75.,clamp((4.86-origin.y)/max(rd.y,0.001),0.,75.),rd.y>0.);
     let dist=min(floor_d,top_d);
     let blue=vec3f(0.0003,0.042,0.169);
     let glow=smoothstep(-0.43,0.69,rd.y);
@@ -98,15 +123,28 @@ fn ridge(rd:vec3f,radius:f32,lift:f32,soft:f32)->f32 {
     c+=vec3f(0.17,0.52,0.49)*scatter + vec3f(0.54,0.94,0.88)*sq(scatter);
     let twilight=vec3f(0.0025,0.004,0.029)*sin(PI*day);
     c*=mix(vec3f(0.049,0.05,0.122),vec3f(1.),day*day);
-    if f.room.w==3. && rd.y<0. {
-        let offset=origin.xz+rd.xz*floor_d-f.person.xz;
-        let r=length(offset);
-        c*=1.-0.74*exp(-4.6*dot(offset,offset));
-        let grain=fbm(offset*4.+f.eye.w*0.15);
-        let rippled=r+0.11*grain+0.042*sin(offset.y*8.+f.eye.w);
-        let ring=sq(0.5+0.5*sin(18.*rippled-f.eye.w*2.6));
-        let foam=fbm(offset*16.-f.eye.w*0.29);
-        c+=vec3f(0.054,0.36,0.63)*exp(-2.6*r)*(0.51+ring*(0.2+foam*1.6))*grain;
+    if rd.y<0. && floor_d<18. {
+        let q=origin.xz+rd.xz*floor_d;
+        let uv=0.5+q/24.;
+        if max(abs(q.x),abs(q.y))<12. {
+            let light=textureSampleLevel(reflected,wrap,uv,0.).rgb;
+            let sand=smoothstep(0.13,0.4,-rd.y)*(1.-smoothstep(10.,11.6,length(q)));
+            let shift=length(light);
+            let mottle=smoothstep(0.04,0.78,fbm(q*4.32));
+            let weave=0.59+0.41*min(1.,lightmap(q*0.098));
+            c+=light*sand*(1.-0.74*day)*(0.13+0.44*mottle)*weave/(1.+13.*shift);
+        }
+        if f.room.w==3. {
+            let offset=q-f.person.xz;
+            c*=1.-0.67*f.feet[0].w*exp(-4.6*dot(offset,offset));
+            c+=footsteps(q);
+            c*=contact(q);
+        } else if f.lens.w==0. {
+            // On a projector the ripples must meet the *real* floor y=0,
+            // not the virtual bed 1.56 m below it. Include the wall return.
+            let p=origin.xz-rd.xz*(origin.y/rd.y);
+            c+=footsteps(p)*(0.46-0.22*day);
+        }
     }
     return vec4f(c+twilight+vec3f(0.00054,0.0011,0.003),1.);
 }

@@ -35,3 +35,55 @@ impl Wake {
         }
     }
 }
+
+/// Four independent disturbances remain behind the person, rather than
+/// translating a single circular texture along with the hip. xz, age, energy.
+#[derive(Default)]
+pub(crate) struct Steps {
+    pub ripples: [Vec4; 4],
+    raised: [bool; 2],
+}
+
+impl Steps {
+    pub fn update(&mut self, s: &Response) {
+        for r in &mut self.ripples {
+            r.z = (r.z + super::DT).min(4.);
+        }
+        let Some(p) = s.pose else {
+            self.raised = [false; 2];
+            return;
+        };
+        for (foot, raised) in p.feet.iter().zip(&mut self.raised) {
+            if foot.y > 0.12 {
+                *raised = true;
+            }
+            if *raised && foot.y < 0.072 {
+                *raised = false;
+                self.ripples.rotate_right(1);
+                self.ripples[0] = Vec4::new(foot.x, foot.z, 0., 0.29 + 0.71 * s.walking);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{Performance, PoseSource};
+    use glam::Vec3;
+
+    #[test]
+    fn breaking_a_step_leaves_a_stationary_wave() {
+        let mut track = Steps::default();
+        let mut p = Performance.sample(0.).unwrap();
+        let mut input = Response::default();
+        for (x, y) in [(0., 0.05), (0.3, 0.15), (0.5, 0.06), (0.51, 0.08)] {
+            p.feet[0] = Vec3::new(x, y, 0.);
+            input.pose = Some(p);
+            track.update(&input);
+        }
+        assert_eq!(track.ripples[0].x, 0.5);
+        assert_eq!(track.ripples[0].z, crate::sim::DT);
+        assert_eq!(track.ripples[1], Vec4::ZERO.with_z(4. * crate::sim::DT));
+    }
+}

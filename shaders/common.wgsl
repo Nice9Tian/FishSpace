@@ -8,6 +8,8 @@ struct Frame {
     lens: vec4f,      // scene pixels, focus distance, aperture
     person: vec4f,    // pelvis, orbit
     hand: vec4f,      // leading hand, influence
+    feet: array<vec4f,2>, // xyz, present
+    steps: array<vec4f,4>, // xz, age, intensity
 }
 @group(0) @binding(0) var<uniform> f: Frame;
 const PI = 3.14159265359;
@@ -93,4 +95,17 @@ fn shafts(rd:vec3f,dist:f32)->f32 {
     let flux = (0.06+smoothstep(0.1,1.,streak)) * (0.77+detail*0.23);
     let shadow=0.76+0.36*noise(rd.xz*4.6-t*0.038);
     return shadow*flux*(0.217+0.72*curtain)*collimation*(1.-exp(-0.23*dist));
+}
+
+// Local occlusion at each planted heel. Not baked into either projector.
+fn contact(q:vec2f)->f32 {
+    var result=1.;
+    for (var i=0;i<2;i++) {
+        let foot=f.feet[i];
+        let d=q-foot.xz+vec2f(0.,0.061);
+        let down=1.-smoothstep(0.04,0.17,foot.y);
+        let shadow=d/vec2f(0.076,0.176);
+        result*=1.-0.93*foot.w*down*exp(-dot(shadow,shadow));
+    }
+    return result;
 }
