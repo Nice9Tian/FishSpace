@@ -8,18 +8,19 @@
 
 *TouchDesigner 演示输出的两个时刻，非浏览器截图。左约 11 秒，右约 34 秒。[看站台、舱体及坐姿效果图 →](docs/design.md)*
 
-**当前状态**：已有 TouchDesigner + GLSL 原型、演示录制、空间设计和中日文作品集。这里保存可公开阅读的项目记录与技术基准，**没有可直接运行的浏览器版或完整 TD 工程**。浏览器原生重构是下一步；空间渲染不是落地照片，静止也不等于测出了放松程度。
+**当前状态**：已有 TouchDesigner + GLSL 历史原型、演示录制、空间设计与中日文作品集；**新一轮重构的核心定位与架构规范已定稿为 Linux 原生 Rust + `wgpu` 方案**（见[核心定位与重构架构](docs/vision-and-architecture.md)），**尚未开始 Rust 渲染与仿真代码实现**。空间渲染不是落地照片，静止也不等于测出了放松程度。
 
 ## 从哪里读起
 
 | 想了解 | 入口 |
 | --- | --- |
-| 观众会经历什么，空间怎样包围人？ | [作品与空间](docs/design.md) · 中日文作品集逐页对照、设计意图与实作差别 |
+| **新版《流光鳞影》想做什么、怎么重构？** | **[核心定位与重构架构（Rust + `wgpu`）](docs/vision-and-architecture.md)** · 作品哲学、白天海底到渐暗发光鱼群、单人四肢速度带交互、物理与骨骼游动、圆形双投影与分阶段验收规范 |
+| 旧版观众体验与空间设想 | [作品与空间](docs/design.md) · 中日文作品集逐页对照、设计意图与实作差别 |
 | 为什么是鱼、静止和独处？ | [调研脉络](docs/research.md) · 庭院、拱廊、感官线索、引用辨析；[六篇过程笔记](docs/archive-notes/README.md)保留当时的草稿和代码 |
 | 七个月里做过哪些版本？ | [工程谱系](docs/history.md) · 2025-09 至 2026-04、两条线、独立 FishGLSL 的 11 个提交 |
 | 如何从人物框走到一帧鱼群？ | [TD 管线](docs/td-pipeline.md) · [着色器审读](docs/shader-audit.md) · [历史代码与参数](reference/td-legacy/README.md) |
 | 怎样找原图、视频或某次保存？ | [原件索引与使用边界](reference/README.md) · [200 个工程](reference/projects.csv) · [其余资产](reference/assets.csv) |
-| 接下来怎样脱离 TD？ | [浏览器重构交接](docs/browser-brief.md) · 待决问题、候选方案与对照实验，不是已实现的功能 |
+| 早期脱离 TD 的浏览器验证思路 | [浏览器重构草案（已由 Rust 方案取代）](docs/browser-brief.md) · 保留其中对照实验清单与接口拆分参考 |
 
 ## 不要只找一份「最终版」
 

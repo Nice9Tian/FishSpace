@@ -1,8 +1,10 @@
-# 浏览器重构交接 · 尚未实现
+# 浏览器重构交接 · 早期草案（已由 Rust 原生方案取代）
 
-[首页](../README.md) · [作品体验](design.md) · [历史管线](td-pipeline.md) · [算法问题](shader-audit.md)
+[首页](../README.md) · [新版核心定位与 Rust 架构](vision-and-architecture.md) · [作品体验](design.md) · [历史管线](td-pipeline.md) · [算法问题](shader-audit.md)
 
-**已定方向**：让 FishSpace 在浏览器中独立运行，不以 TouchDesigner、NVIDIA 人体算子、旧工程文件或原片播放作为运行前提。**未定**：渲染与计算后端、目标设备、观众输入、风格与性能门槛。下文是下一轮的验证建议，不是已经通过的测试或固定技术选型。
+> **状态说明**：新一轮重构已正式转向 **Linux 原生 Rust + `wgpu` 渲染与物理/骨骼仿真引擎**，最新作品定位、圆形双投影空间与四肢关节交互规范请以 **[vision-and-architecture.md](vision-and-architecture.md)** 为准。本页保留作为历史浏览器重构草案，其中的数值对照清单与接口解耦原则仍可作参考。
+
+**原草案方向**：让 FishSpace 在浏览器中独立运行，不以 TouchDesigner、NVIDIA 人体算子、旧工程文件或原片播放作为运行前提。**未定**：渲染与计算后端、目标设备、观众输入、风格与性能门槛。下文是当时的验证建议，不是已经通过的测试或固定技术选型。
 
 ## 第一件事：验证一段「动 → 停 → 再动」
 
