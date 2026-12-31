@@ -1,0 +1,31 @@
+# Work on copies outside the repository. Do not publish legacy projects or exports.
+*.toe
+*.toe.dir/
+*.toe.toc
+*.tox
+*.tdc
+TDImportCache/
+Backup/
+*.skp
+*.skb
+*.obj
+*.mtl
+*.blend
+*.blend1
+*.mp4
+*.mov
+*.tiff
+*.pdf
+*.zip
+*.rar
+*.7z
+*.gdoc
+walk_*.jpg
+tst_*.jpg
+/0[1-5]_*/
+
+# Local scratch and credentials
+.env
+.env.*
+__pycache__/
+.DS_Store

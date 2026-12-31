@@ -1,29 +1,33 @@
-# FishSpace
+# FishSpace · 流光鳞影
 
-> **流れる光と鱗のきらめき** —— 基于「静止交互（Stillness-based Interaction）」的沉浸式鱼群冥想空间。  
-> 人动鱼惊散，人静鱼回流环绕。本项目正在从原 TouchDesigner + GLSL 原型全面重构为**浏览器原生实时框架（WebGL2 / Three.js / Web Audio）**。
+**流れる光と鱗のきらめき** — 一个人与一群鱼的静止交互实验。
 
----
+想象在车站里走进一座柔软的穹顶。你一动，鱼群让开；你停下来，原先空出的地方又有鱼游过。作品想让人从这个变化中觉察自己的动作，而不必按下按钮、追逐目标或完成一次「合格」的冥想。
 
-## 文档与知识库索引
+![鱼群演示的两个时刻：白色人形附近先稀疏，后有鱼重新游入](docs/images/stillness.jpg)
 
-所有设计概念、前期调研、原 Google Docs 笔记、TouchDesigner 架构规格与重构方案已统一收拢至本仓库（单一真相源）：
+*TouchDesigner 演示输出的两个时刻，非浏览器截图。左约 11 秒，右约 34 秒。[看站台、舱体及坐姿效果图 →](docs/design.md)*
 
-### 核心文档（`docs/`）
-1. [00-concept-and-space.md](docs/00-concept-and-space.md) — 项目概念、静止交互理论依据与沉浸式球舱空间设计
-2. [01-research-notes.md](docs/01-research-notes.md) — 前期调研笔记（冥想流派、交互艺术与游戏先例、技术选型）
-3. [02-td-pipeline-spec.md](docs/02-td-pipeline-spec.md) — 原 TouchDesigner 终版管线规格（`N×4` 状态纹理、射线求交、非对称 `Lag`、景深与 A/B 线合流原则）
-4. [03-shader-audit.md](docs/03-shader-audit.md) — 原 `FishGLSL` 代码审计报告（4 个已确认 Bug 与 $O(N^2)$ 性能瓶颈清单）
-5. [04-web-refactor-roadmap.md](docs/04-web-refactor-roadmap.md) — 摆脱 TouchDesigner 的浏览器框架重构技术路线与分阶段里程碑
+**当前状态**：已有 TouchDesigner + GLSL 原型、演示录制、空间设计和中日文作品集。这里保存可公开阅读的项目记录与技术基准，**没有可直接运行的浏览器版或完整 TD 工程**。浏览器原生重构是下一步；空间渲染不是落地照片，静止也不等于测出了放松程度。
 
-### 原始迁移笔记归档（`docs/archive-notes/`）
-完整迁移自原 Google Docs 的 6 篇过程设计文档（保留原始创作脉络，统一为 Markdown + YAML Frontmatter）：
-- [2025-12-24-td-fish-physics-guide.md](docs/archive-notes/2025-12-24-td-fish-physics-guide.md) — TouchDesigner 鱼类物理仿真系统指南
-- [2025-12-27-chop-feedback-init.md](docs/archive-notes/2025-12-27-chop-feedback-init.md) — CHOP 反馈闭环初始化与鱼群寻路设计笔记
-- [2025-12-27-why-glsl-two-texture-loop.md](docs/archive-notes/2025-12-27-why-glsl-two-texture-loop.md) — 转向 GLSL TOP 双纹理闭环架构设计笔记
-- [2025-12-28-fish-motion-glsl-draft.md](docs/archive-notes/2025-12-28-fish-motion-glsl-draft.md) — 鱼群运动逻辑与 GLSL 初版状态机草稿
-- [2026-01-14-stillness-meditation-interaction.md](docs/archive-notes/2026-01-14-stillness-meditation-interaction.md) — 静止交互与冥想空间调研笔记
-- [2026-02-18-research-proposal-immersive-space.md](docs/archive-notes/2026-02-18-research-proposal-immersive-space.md) — 研究计划书：多感官沉浸式空间设计与情绪调节机制的研究
+## 从哪里读起
 
-### 旧版参考源码（`reference/td-legacy/`）
-- [glsl1_pixel.frag](reference/td-legacy/glsl1_pixel.frag) — 原 `FishGLSL` 最新提交（`999d6ca`）只读参考副本，用于浏览器重构逐项对照与修复验证。
+| 想了解 | 入口 |
+| --- | --- |
+| 观众会经历什么，空间怎样包围人？ | [作品与空间](docs/design.md) · 中日文作品集逐页对照、设计意图与实作差别 |
+| 为什么是鱼、静止和独处？ | [调研脉络](docs/research.md) · 庭院、拱廊、感官线索、引用辨析；[六篇过程笔记](docs/archive-notes/README.md)保留当时的草稿和代码 |
+| 七个月里做过哪些版本？ | [工程谱系](docs/history.md) · 2025-09 至 2026-04、两条线、独立 FishGLSL 的 11 个提交 |
+| 如何从人物框走到一帧鱼群？ | [TD 管线](docs/td-pipeline.md) · [着色器审读](docs/shader-audit.md) · [历史代码与参数](reference/td-legacy/README.md) |
+| 怎样找原图、视频或某次保存？ | [原件索引与使用边界](reference/README.md) · [200 个工程](reference/projects.csv) · [其余资产](reference/assets.csv) |
+| 接下来怎样脱离 TD？ | [浏览器重构交接](docs/browser-brief.md) · 待决问题、候选方案与对照实验，不是已实现的功能 |
+
+## 不要只找一份「最终版」
+
+- **看运动算法**：A 线 `鱼躲避.toe` 保存了较新的 `999d6ca`，有动态到达距离，配置 6,000 条鱼，但人的影响半径设为零。
+- **看交互与展示**：B 线 `前后 → for 2023 → 白色小人` 保留 `bebeb3a`，用 1,500 条鱼、人体框、快起慢退的扰动和深度合成。停下后主要是**驱离减弱**，不是代码给人加了吸引力。
+
+## 维护约定
+
+本仓库是项目说明和后续决策的维护入口。作品集回答「想呈现什么」，工程与代码回答「保存了什么」，录制只能说明「画面中看到了什么」。有冲突时并列证据，不用设计稿代替运行结果。新决定更新对应主题页并写明验证条件；不回改原笔记和历史快照来迎合新实现。
+
+原件留在独立只读归档。提交前检查差异、文件大小、引用、隐私与素材许可；不用绝对路径、云文档 ID 或私人分享链接。不要上传工程包、模型、视频、帧序列、原始调研抓取或整本作品集。仅在需要时加入可追溯、脱敏的文本或轻量预览，并在[原件索引](reference/README.md)登记出处及处理方式。

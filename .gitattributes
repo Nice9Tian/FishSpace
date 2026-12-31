@@ -1,0 +1,3 @@
+*.md text eol=lf
+*.csv text eol=lf
+reference/td-legacy/* text eol=lf
