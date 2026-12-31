@@ -120,6 +120,12 @@ impl Fish {
         }
     }
 
+    /// Mid-body bearing before the oscillation. A more stable reference for
+    /// a camera than either the tip of the tail or the steering impulse.
+    pub fn bearing(&self) -> Vec3 {
+        self.delayed[8]
+    }
+
     /// Sample the inextensible chain at render time; s=0 at snout, 1 at tail.
     pub fn joints(&self) -> [Joint; LINKS + 1] {
         let mut joints = [Joint {

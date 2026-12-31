@@ -108,7 +108,13 @@ fn scale(s:f32,r:f32,seed:f32)->vec2f {
     return vec2f(sheen,hash(id+seed));
 }
 
-fn body(in:Silk,d:Pigment,facing:f32,view:vec3f,detail:f32)->vec3f {
+// Conserve the integrated luminance of a glowing thread once its width
+// falls below one pixel. This suppresses strobing among distant shoals.
+fn filament(x:f32,frequency:f32,pixel:f32)->f32 {
+    let stretch=sqrt(1.+sq(0.26*pixel*frequency));
+    return exp(-abs(x)*frequency/stretch)/stretch;
+}
+fn body(in:Silk,d:Pigment,facing:f32,view:vec3f,detail:f32,pixel:vec2f)->vec3f {
     let s=in.local.x;
     let h=in.local.y;
     let r=h/max(0.005,width(s));
@@ -128,25 +134,41 @@ fn body(in:Silk,d:Pigment,facing:f32,view:vec3f,detail:f32)->vec3f {
     c+=mix(d.wash,d.leaf,scales.y)*field*detail*scales.x*(0.12+pow(scales.y,4.)*(0.51+silk*1.99));
     let lateral=h-0.015*sin(10.1*s-1.18);
     let silver=vec3f(1.,0.84,0.58);
-    let seam=exp(-abs(lateral)*430.)*smoothstep(0.083,0.19,s);
+    let seam=filament(lateral,430.,pixel.y)*smoothstep(0.091,0.19,s);
+    let band=smoothstep(0.11,0.19,s)*(1.-smoothstep(0.47,0.6,s));
+    c+=d.leaf*band*exp(-sq(42.*lateral))*0.051;
     c+=mix(d.leaf,silver,0.26)*seam*2.1;
-    c+=d.leaf*exp(-abs(lateral+0.012)*614.)*field*0.91;
+    c+=d.leaf*filament(lateral+0.012,614.,pixel.y)*field*0.91;
     let dots=length(vec2f(fract(s*38.)-0.5,(lateral-0.016)*38.));
-    c+=silver*field*(1.-smoothstep(0.044,0.114,dots))*2.55;
+    c+=silver*field*mix(0.018,1.-smoothstep(0.044,0.114,dots),detail)*2.55;
     let gill=s+4.18*h*h+0.19*h-0.145;
-    c+=d.leaf*exp(-626.*abs(gill))*1.11;
-    c+=d.wash*exp(-410.*abs(gill+0.012));
+    c+=d.leaf*filament(gill,626.,pixel.x)*1.11;
+    c+=d.wash*filament(gill+0.012,410.,pixel.x);
+    let spots=vec2f(gill+0.01,h)*106.;
+    let cells=floor(spots);
+    let metal=hash(cells+in.dye.y);
+    let facet=exp(-sq(length(fract(spots)-0.5)*6.));
+    let gill_field=smoothstep(0.015,0.049,h-gill*0.42)*(1.-smoothstep(0.006,0.065,abs(gill+0.021)));
+    c+=silver*metal*metal*facet*gill_field*detail*2.5;
+    // A slight opening on the downstroke, very faint at rest.
+    let lip=h+0.003+0.089*s+0.0018*sin(phase);
+    let mouth=exp(-sq(lip*740.))*(1.-smoothstep(0.01,0.042,s))*detail;
+    c*=1.-mouth*0.76;
+    c+=d.leaf*filament(lip+0.002,890.,pixel.y)*(1.-smoothstep(0.01,0.042,s))*detail*0.62;
     // Inlaid eye in the surface coordinates (pupil, iris and catch light).
     let uv=(in.local.xy-vec2f(0.076,0.015))*77.;
     let k=length(uv);
     c=mix(c,d.ink*0.087,(1.-smoothstep(1.12,1.5,k)));
     c+=mix(silver,d.leaf,0.68)*exp(-sq(11.6*(k-0.99)))*2.;
-    c+=d.leaf*exp(-sq(9.2*(k-0.71)))*0.36;
+    let iris=0.52+0.38*cos(22.*atan2(uv.y,uv.x)+13.*k);
+    c+=d.leaf*exp(-sq(6.3*(k-0.74)))*(0.24+0.56*iris);
+    c+=wash*exp(-sq(21.*(k-1.25)))*0.43;
+    c+=silver*exp(-sq(8.2*(k-0.66)))*max(0.,-uv.y)*0.73;
     c+=vec3f(2.8)*exp(-62.*dot(uv+vec2f(0.26,-0.32),uv+vec2f(0.26,-0.32)));
     return c;
 }
 
-fn veil(in:Silk,d:Pigment,detail:f32)->vec4f {
+fn veil(in:Silk,d:Pigment,detail:f32,pixel:vec2f)->vec4f {
     let u=in.uv.x;
     let v=in.uv.y;
     let phase=in.dye.z;
@@ -161,7 +183,7 @@ fn veil(in:Silk,d:Pigment,detail:f32)->vec4f {
     let rib=ridge*(0.19+rays+fleck*0.72);
     let pearl=pow(0.5+0.5*sin(84.4*u+wave*4.),10.) * sq(fleck);
     let tip=smoothstep(0.63,0.988,u);
-    let trim=exp(-abs(1.-u)*107.)+exp(-min(v,1.-v)*84.);
+    let trim=filament(1.-u,107.,pixel.x)+filament(min(v,1.-v),84.,pixel.y);
     let color=mix(d.wash,d.leaf,smoothstep(0.13,0.94,u));
     var c=mix(d.ink,color,0.27+0.21*sin(15.*v+u*4.)+0.18*rays);
     c+=color*(0.21*tip+0.78*rib);
@@ -179,10 +201,12 @@ fn veil(in:Silk,d:Pigment,detail:f32)->vec4f {
     let dist=distance(in.point,f.eye.xyz);
     let stage=f.room.w==3.;
     let pixels=f.lens.y*in.shape.x/(2.*f.front.w*dist);
-    let detail=smoothstep(70.,310.,pixels);
+    let detail=smoothstep(112.,417.,pixels);
+    let pixel=fwidth(in.local.xy);
+    let embroidery=fwidth(in.uv.xy);
     var c=vec4f(0.);
-    if in.uv.z<0.5 { c=vec4f(body(in,pigment,facing,view,detail),1.); }
-    else { c=veil(in,pigment,detail); }
+    if in.uv.z<0.5 { c=vec4f(body(in,pigment,facing,view,detail,pixel),1.); }
+    else { c=veil(in,pigment,detail,embroidery); }
     let falloff=exp(-0.242*max(0.,dist-select(2.95,5.3,stage)));
     let energy=(0.74+in.shape.y*0.42+0.21*in.dye.y)*(1.+(1.-detail)*0.38);
     let haze=mix(vec3f(0.002,0.008,0.034),vec3f(0.004,0.09,0.22),sq(f.up.w));

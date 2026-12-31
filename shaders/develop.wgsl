@@ -18,7 +18,8 @@ fn tent(tex:texture_2d<f32>,uv:vec2f)->vec3f {
 }
 
 fn coc(uv:vec2f)->f32 {
-    let z=textureLoad(depth,vec2i(uv*f.lens.xy),0);
+    let ip=clamp(uv*f.lens.xy,vec2f(0.),f.lens.xy-1.);
+    let z=textureLoad(depth,vec2i(ip),0);
     return min(1.,abs(1.-f.lens.z*(1.-z)/NEAR));
 }
 
@@ -27,16 +28,26 @@ fn coc(uv:vec2f)->f32 {
     let p=2.*uv-1.;
     var c=textureSampleLevel(scene,linear,uv,0.).rgb;
     if f.lens.w>0. {
-        let blur=smoothstep(0.1,0.9,coc(uv));
-        var weight=1.;
-        for (var i=0; i<32; i++) {
-            let a=f32(i)*2.39996+hash(in.pos.xy)*TAU;
-            let q=uv+sqrt((f32(i)+0.5)/32.)*vec2f(cos(a)/f.right.w,sin(a))*blur*f.lens.w;
-            let w=1.-smoothstep(0.12,0.34,abs(coc(uv)-coc(q)));
-            c+=textureSampleLevel(scene,linear,q,0.).rgb*w;
-            weight+=w;
+        // Stationary pupil samples: a highlight moving out of focus should
+        // broaden, not acquire a moving halo of independent bright pixels.
+        let z=coc(uv);
+        let blur=smoothstep(0.18,0.85,z);
+        if blur>0.002 {
+            let disc=vec2f(1./f.right.w,1.)*f.lens.w*blur;
+            let rotor=mat2x2f(-0.737369,0.67549,-0.67549,-0.737369);
+            var r=vec2f(1.,0.);
+            var weight=1.;
+            for (var i=0; i<64; i++) {
+                let x=(f32(i)+0.5)/64.;
+                let q=uv+disc*r*sqrt(x);
+                let sample_depth=coc(q);
+                let w=(1.-smoothstep(0.17,0.46,z-sample_depth))*(1.-0.64*x);
+                c+=textureSampleLevel(scene,linear,q,0.).rgb*w;
+                weight+=w;
+                r=rotor*r;
+            }
+            c/=weight;
         }
-        c/=weight;
     }
     let haze=tent(b1,uv)*0.15+tent(b2,uv)*0.22+tent(b3,uv)*0.22
            +tent(b4,uv)*0.18+tent(b5,uv)*0.14+tent(b6,uv)*0.09;

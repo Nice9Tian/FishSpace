@@ -73,15 +73,17 @@ impl Frame {
             }
             View::Portrait => {
                 let fish = &w.fish()[subject];
-                let lateral = fish.heading.cross(Vec3::Y).normalize_or(Vec3::X);
-                let aim = fish.position - fish.heading * fish.length * 0.25;
-                eye =
-                    aim + fish.length * (lateral * 1.47 + vec3(0., 0.27, 0.) + fish.heading * 0.28);
+                let axis = fish.bearing();
+                let lateral = axis.cross(Vec3::Y).normalize_or(Vec3::X);
+                let aim = fish.position - axis * fish.length * 0.199;
+                let arc = 0.26 + 0.33 * (t * 0.63).sin();
+                let elevation = 0.30 + 0.29 * (t * 0.49).cos();
+                eye = aim + fish.length * (lateral * 1.39 + Vec3::Y * elevation + axis * arc);
                 front = (aim - eye).normalize();
                 right = front.cross(Vec3::Y).normalize();
-                tan = 0.365;
+                tan = 0.343;
                 focus = eye.distance(aim);
-                aperture = 0.009;
+                aperture = 0.012;
             }
             View::Hall => {
                 mode = 4.;

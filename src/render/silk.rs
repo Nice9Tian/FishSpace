@@ -159,7 +159,7 @@ impl Silk {
             let fade = if portrait && i == subject {
                 1.
             } else if portrait {
-                ease(frame.lens.z, frame.lens.z * 1.75, dist)
+                0.59 * ease(frame.lens.z * 1.18, frame.lens.z * 2.23, dist)
             } else if frame.room.w == 3. {
                 // Dim foreground passers crossing the gesturing arm in the
                 // explanatory film only. Never applied to the projection feeds.
