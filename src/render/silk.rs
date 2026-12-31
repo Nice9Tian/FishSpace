@@ -218,7 +218,8 @@ impl Silk {
                 });
                 ease(2.4, 4.1, dist) * ease(-0.01, 0.35, fish.position.y) * witness
             } else {
-                ease(0.41, 0.96, dist)
+                // Start the dissolve before a long tail can slice the lens.
+                ease(0.31 + 0.51 * fish.length, 0.91 + 0.46 * fish.length, dist)
             };
             if fade < 0.001 {
                 continue;

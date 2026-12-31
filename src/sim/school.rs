@@ -1,6 +1,6 @@
 //! Fixed-size grid rebuilt from one immutable time slice before every solve.
 
-use super::{Fish, RADIUS, Response, ease};
+use super::{Fish, PELAGIC, RADIUS, Response, ease};
 use glam::{IVec3, Vec3, ivec3, vec3};
 
 const SIZE: IVec3 = ivec3(24, 10, 24);
@@ -172,6 +172,16 @@ impl Grid {
                 pace += (0.55 + 0.85 * (r - lane).clamp(0., 1.) + launch * (0.19 + 0.21 * f.seed)
                     - pace)
                     * strength;
+            }
+            if f.family >= PELAGIC {
+                // Smaller sand skimmers take the same cue through the soles
+                // or the shadow of a hand, staying below the crossing schools.
+                let shoal = 0.96 + f.lane * 0.91 + phase.cos() * 0.26;
+                let current = curl + radial * ((shoal - d) * 2.4).clamp(-2.5, 1.88);
+                let offset = (focus - centre).with_y(0.).clamp_length_max(2.9);
+                aim = current + offset * lead * 0.86 + s.drift * s.walking * 1.87;
+                height = f.depth + 0.21 * (phase + f.seed).sin() + 0.29 * lead;
+                pace = 0.61 + f.seed * 0.18 + 0.3 * orbit + (d - shoal - 0.48).clamp(0., 0.66);
             }
             desire = desire.lerp(aim, join);
             speed += (pace - speed) * join;

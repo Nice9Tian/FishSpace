@@ -55,6 +55,18 @@ fn the_score_moves_fish_not_just_flags() {
         .filter(|f| (f.position - p).cross(Vec3::Y).dot(f.heading) > 0.)
         .count();
     assert!(circling > w.fish().len() * 4 / 5);
+    // Retain life in the inner two metres of the disk even when most of
+    // the school swims up to follow the open hands on the wall.
+    let eye = fishspace::render::Room::default().eye_height;
+    let low = w
+        .fish()
+        .iter()
+        .filter(|f| {
+            let p = f.position;
+            p.xz().length() * eye < 2. * (eye - p.y) && f.visibility > 0.25
+        })
+        .count();
+    assert!(low >= 15, "only {low} swimmers on the inner disk");
     w.advance(44.5, &mut Performance);
     assert!(w.response().startled < 0.1 && w.response().guiding == 0.);
     assert!(radius(&w) > 2.65 && w.response().daylight < 0.01);
@@ -137,9 +149,23 @@ fn count_contacts(world: &World) -> usize {
 fn intersecting_streams_keep_their_distance() {
     let mut w = World::default();
     let mut pairs = 0;
-    for i in 0..Performance::SECONDS * 10 {
-        w.advance(i as f64 / 10., &mut Performance);
-        pairs += count_contacts(&w);
+    let mut velocities: Vec<_> = w.fish().iter().map(|f| f.velocity).collect();
+    for i in 1..=Performance::SECONDS * HZ {
+        w.advance(i as f64 / HZ as f64, &mut Performance);
+        if i % (HZ / 10) == 0 {
+            pairs += count_contacts(&w);
+        }
+        for (f, last) in w.fish().iter().zip(&mut velocities) {
+            if f.visibility > 0.2 && w.response().startled.is_infinite() {
+                let acceleration = f.velocity.distance(*last) / DT;
+                assert!(
+                    acceleration < 24.,
+                    "impulse: {acceleration} at {}",
+                    w.time()
+                );
+            }
+            *last = f.velocity;
+        }
     }
     // Allow a little numerical variation between platforms after thousands of ticks.
     assert!(pairs < 8, "{pairs} sampled body contacts");

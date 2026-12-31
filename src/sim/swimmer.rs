@@ -1,4 +1,4 @@
-use super::{DT, ease, response};
+use super::{DT, FISH_PER_FAMILY, PELAGIC, ease, response};
 use glam::{Quat, Vec3, vec3};
 use std::f32::consts::TAU;
 
@@ -33,14 +33,18 @@ pub struct Fish {
 
 impl Fish {
     pub(super) fn new(i: usize, rand: &mut impl FnMut() -> f32) -> Self {
-        let family = i / 16;
+        let family = i / FISH_PER_FAMILY;
+        let deep = family >= PELAGIC;
         let angle = family as f32 * 2.40 + 0.24 * (rand() - 0.5);
         let ray = vec3(angle.sin(), 0., -angle.cos());
-        let depth =
-            [0.78, -0.65, 1.47, 0.25, 2.28, -0.32, 1.05, 1.93][family % 8] + 0.61 * (rand() - 0.5);
+        let depth = if deep {
+            -0.69
+        } else {
+            [0.78, -0.65, 1.47, 0.25, 2.28, -0.32, 1.05, 1.93][family % 8]
+        } + 0.61 * (rand() - 0.5);
         let position = ray * (6.9 + rand() * 2.0) + Vec3::Y * depth;
         let heading = (ray.cross(Vec3::Y) - 0.15 * ray).normalize();
-        let length = match i % 16 {
+        let length = match i % FISH_PER_FAMILY {
             0 => 0.59 + rand() * 0.132,
             1..=5 => 0.29 + rand() * 0.145,
             _ => 0.135 + rand() * 0.155,
@@ -49,13 +53,17 @@ impl Fish {
             position,
             velocity: heading * 0.65,
             heading,
-            length,
+            length: if deep { length * 0.76 } else { length },
             phase: TAU * rand(),
             effort: 0.5,
             visibility: 0.,
             seed: rand(),
             family,
-            order: 0.09 + 0.74 * (family as f32 / 16.) + 0.08 * rand(),
+            order: if deep {
+                0.31 + 0.16 * (family - PELAGIC) as f32
+            } else {
+                0.09 + 0.74 * (family as f32 / PELAGIC as f32)
+            } + 0.08 * rand(),
             lane: rand(),
             depth,
             turn: Vec3::ZERO,

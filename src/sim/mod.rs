@@ -17,7 +17,9 @@ use school::{Grid, Intent};
 pub const HZ: u32 = 120;
 pub const DT: f32 = 1. / HZ as f32;
 pub const RADIUS: f32 = 9.6;
-pub const POPULATION: usize = 256;
+const PELAGIC: usize = 16;
+const FISH_PER_FAMILY: usize = 16;
+pub const POPULATION: usize = (PELAGIC + 2) * FISH_PER_FAMILY;
 
 fn response(tau: f32) -> f32 {
     1. - (-DT / tau).exp()
