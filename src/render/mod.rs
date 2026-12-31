@@ -1,0 +1,277 @@
+//! Vulkan, no window or swapchain required. A screen owns its final texture;
+//! projectors can sample it directly. Only the exporter requests a CPU copy.
+
+mod camera;
+mod gpu;
+
+use crate::sim::{POPULATION, World};
+use anyhow::{Result, ensure};
+use camera::Frame;
+use gpu::*;
+use wgpu::{
+    BindingResource::{Sampler as S, TextureView as Tex},
+    *,
+};
+
+pub use camera::{Room, View};
+const COMMON: &str = include_str!("../../shaders/common.wgsl");
+const CAUSTIC: &str = include_str!("../../shaders/caustic.wgsl");
+const WATER: &str = include_str!("../../shaders/water.wgsl");
+const BLOOM: &str = include_str!("../../shaders/bloom.wgsl");
+const DEVELOP: &str = include_str!("../../shaders/develop.wgsl");
+const MOTES: &str = include_str!("../../shaders/motes.wgsl");
+
+pub struct Renderer {
+    pub device: Device,
+    pub queue: Queue,
+    pub room: Room,
+    frame: Buffer,
+    atlas: TextureView,
+    lattice: Buffer,
+    caustic: Program,
+    water: Program,
+    motes: Program,
+    reduce: RenderPipeline,
+    develop: RenderPipeline,
+}
+
+pub struct Screen {
+    view: View,
+    scene: TextureView,
+    depth: TextureView,
+    bloom: Vec<(TextureView, BindGroup)>,
+    develop: BindGroup,
+    pub output: TextureView,
+}
+
+impl Renderer {
+    pub fn new() -> Result<Self> {
+        let (device, queue) = open()?;
+        let d = &device;
+        let frame = d.create_buffer(&BufferDescriptor {
+            label: Some("frame"),
+            size: size_of::<Frame>() as u64,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let atlas = texture(d, 1536, 1536, HDR);
+        let mut indices = Vec::new();
+        grid(&mut indices, 0, 512, 512);
+        let lattice = buffer(d, &indices, BufferUsages::INDEX);
+        let linear = d.create_sampler(&SamplerDescriptor {
+            mag_filter: FilterMode::Linear,
+            min_filter: FilterMode::Linear,
+            address_mode_u: AddressMode::Repeat,
+            address_mode_v: AddressMode::Repeat,
+            ..Default::default()
+        });
+        let caustic = Shader {
+            name: "refraction",
+            code: CAUSTIC,
+            blend: Some(ADD),
+            ..Default::default()
+        }
+        .build(d, &[frame.as_entire_binding()]);
+        let water = Shader {
+            name: "water",
+            code: WATER,
+            depth: Some(false),
+            ..Default::default()
+        }
+        .build(d, &[frame.as_entire_binding(), Tex(&atlas), S(&linear)]);
+        let motes = Shader {
+            name: "plankton",
+            code: MOTES,
+            depth: Some(false),
+            blend: Some(ADD),
+            ..Default::default()
+        }
+        .build(d, &[frame.as_entire_binding()]);
+        let reduce = Shader {
+            name: "bloom",
+            code: BLOOM,
+            ..Default::default()
+        }
+        .pipeline(d);
+        let develop = Shader {
+            name: "develop",
+            code: DEVELOP,
+            format: DISPLAY,
+            ..Default::default()
+        }
+        .pipeline(d);
+        Ok(Self {
+            device,
+            queue,
+            room: Room::default(),
+            frame,
+            atlas,
+            lattice,
+            caustic,
+            water,
+            motes,
+            reduce,
+            develop,
+        })
+    }
+
+    pub fn screen(&self, view: View, width: u32, height: u32, scale: u32) -> Result<Screen> {
+        let d = &self.device;
+        let limit = d.limits().max_texture_dimension_2d;
+        ensure!(
+            (1..=2).contains(&scale)
+                && (64..=limit / scale).contains(&width)
+                && (64..=limit / scale).contains(&height),
+            "invalid image size or supersampling factor"
+        );
+        ensure!(
+            view != View::Floor || width == height,
+            "the disk master needs a square target"
+        );
+        let (w, h) = (width * scale, height * scale);
+        let scene = texture(d, w, h, HDR);
+        let depth = texture(d, w, h, DEPTH);
+        let output = texture(d, width, height, DISPLAY);
+        let sampler = d.create_sampler(&SamplerDescriptor {
+            mag_filter: FilterMode::Linear,
+            min_filter: FilterMode::Linear,
+            address_mode_u: if view == View::Wall {
+                AddressMode::Repeat
+            } else {
+                AddressMode::ClampToEdge
+            },
+            ..Default::default()
+        });
+        let mut bloom: Vec<(TextureView, BindGroup)> = Vec::new();
+        for m in 1..=6 {
+            let input = bloom.last().map_or(&scene, |b| &b.0);
+            let bind = group(
+                d,
+                &self.reduce,
+                &[self.frame.as_entire_binding(), Tex(input), S(&sampler)],
+            );
+            bloom.push((texture(d, w >> m, h >> m, HDR), bind));
+        }
+        let mut bindings = vec![
+            self.frame.as_entire_binding(),
+            Tex(&scene),
+            S(&sampler),
+            Tex(&depth),
+        ];
+        bindings.extend(bloom.iter().map(|b| Tex(&b.0)));
+        let develop = group(d, &self.develop, &bindings);
+        Ok(Screen {
+            view,
+            scene,
+            depth,
+            bloom,
+            develop,
+            output,
+        })
+    }
+
+    /// Submit one camera. To render a pair, pass the same World to two screens
+    /// before advancing the sensor/simulation clock. No GPU wait or readback.
+    pub fn draw(&mut self, world: &World, screen: &Screen, subject: usize) -> Result<()> {
+        ensure!(subject < POPULATION, "invalid portrait subject");
+        let size = screen.scene.texture().size();
+        let frame = Frame::new(
+            world,
+            self.room,
+            screen.view,
+            size.width,
+            size.height,
+            subject,
+        );
+        self.queue
+            .write_buffer(&self.frame, 0, bytemuck::bytes_of(&frame));
+        let mut enc = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = begin(&mut enc, &self.atlas, None);
+            self.caustic.bind(&mut pass);
+            pass.set_index_buffer(self.lattice.slice(..), IndexFormat::Uint32);
+            pass.draw_indexed(0..512 * 512 * 6, 0, 0..1);
+        }
+        {
+            let mut pass = begin(&mut enc, &screen.scene, Some(&screen.depth));
+            self.water.bind(&mut pass);
+            pass.draw(0..3, 0..1);
+            self.motes.bind(&mut pass);
+            pass.draw(0..6, 0..8500);
+        }
+        for (layer, bind) in &screen.bloom {
+            let mut pass = begin(&mut enc, layer, None);
+            pass.set_pipeline(&self.reduce);
+            pass.set_bind_group(0, bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = begin(&mut enc, &screen.output, None);
+            pass.set_pipeline(&self.develop);
+            pass.set_bind_group(0, &screen.develop, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.queue.submit([enc.finish()]);
+        Ok(())
+    }
+
+    pub fn rgba(&self, screen: &Screen) -> Result<Vec<u8>> {
+        let tex = screen.output.texture();
+        let size = tex.size();
+        let row = size.width * 4;
+        let padded = row.next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+        let stage = self.device.create_buffer(&BufferDescriptor {
+            label: Some("capture"),
+            size: padded as u64 * size.height as u64,
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut enc = self.device.create_command_encoder(&Default::default());
+        enc.copy_texture_to_buffer(
+            tex.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &stage,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: None,
+                },
+            },
+            size,
+        );
+        self.queue.submit([enc.finish()]);
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.slice(..).map_async(MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        self.device.poll(PollType::wait_indefinitely())?;
+        rx.recv()??;
+        let data = stage.slice(..).get_mapped_range();
+        let mut rgba = Vec::with_capacity(row as usize * size.height as usize);
+        for line in data.chunks_exact(padded as usize) {
+            rgba.extend_from_slice(&line[..row as usize]);
+        }
+        drop(data);
+        stage.unmap();
+        Ok(rgba)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn wgsl() {
+        for shader in [CAUSTIC, WATER, MOTES, BLOOM, DEVELOP] {
+            let source = [COMMON, shader].concat();
+            let module = naga::front::wgsl::parse_str(&source)
+                .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+            naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::empty(),
+            )
+            .validate(&module)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+        }
+    }
+}
