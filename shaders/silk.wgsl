@@ -20,12 +20,17 @@ fn width(s:f32)->f32 {
     return (0.114-0.073*x)*swell + 0.007*smoothstep(0.47,0.59,s)*(1.-smoothstep(0.626,0.681,s));
 }
 
-fn cut(uv:vec4f,phase:f32,seed:f32)->vec3f {
+fn cut(uv:vec4f,phase:f32,seed:f32,kind:f32,effort:f32)->vec3f {
     let u=uv.x;
     let v=uv.y;
     let j=uv.w;
     let flow=phase-u*2.41;
-    let silk=0.78+0.36*seed;
+    // Different families cut from the same pattern: kingfisher streamers,
+    // swallowtail, sun fan and a pair of softer, round-edged silvery petals.
+    let stream=kind==0.;
+    let split=kind==1.;
+    let petal=kind==3.;
+    let silk=(0.81+0.32*seed)*(1.08-0.13*effort);
     let flutter=sin(flow+v*4.3);
     if uv.z<0.5 {
         let s=0.681*(0.5-0.5*cos(PI*u));
@@ -37,10 +42,25 @@ fn cut(uv:vec4f,phase:f32,seed:f32)->vec3f {
         // The outermost rays lead the tail tips. Allow the centre to trail
         // behind by half a beat and the two lobes to fold independently.
         let b=2.*v-1.;
-        let lobe=pow(abs(b),1.42)*(0.78+0.19*b);
-        let s=0.59+u*(0.202+0.19*lobe+0.018*flutter*lobe);
-        let y=b*(0.009+u*(0.188+0.025*sin(PI*u)))*silk+u*u*(0.017*sin(flow)+0.016*b*b);
-        let z=u*u*(0.035*flutter+0.028*b*cos(flow)+0.007*sin(11.*v+flow));
+        let k=abs(b);
+        let wing=k*k;
+        let ripple=sin(26.*v+flow+0.8*seed);
+        let sweep=0.071*flutter+0.128*seed;
+        var span=0.218+0.154*pow(k,1.47)*(0.87+0.11*b+sweep);
+        var flare=0.195;
+        if stream {
+            span=0.202+0.162*wing*wing*(0.95-0.139*b+sweep)+0.023*k;
+            flare=0.139+0.034*seed;
+        } else if split {
+            span=0.148+0.19*pow(k,1.07)*(0.92+0.16*b+sweep)+0.027*wing;
+            flare=0.216;
+        } else if petal {
+            span=0.246+0.105*sin(PI*k*0.94)+0.027*b+0.014*flutter;
+            flare=0.199;
+        }
+        let s=0.59+u*(min(0.402,span)+0.005*ripple);
+        let y=b*(0.009+u*(flare+0.023*sin(PI*u)))*silk+u*u*(0.017*sin(flow)+0.016*wing);
+        let z=u*u*(0.035*flutter+0.028*b*cos(flow)+0.007*sin(11.*v+flow)+0.007*ripple);
         return vec3f(s,y,z);
     }
     if uv.z<2.5 {
@@ -49,22 +69,35 @@ fn cut(uv:vec4f,phase:f32,seed:f32)->vec3f {
         let dorsal=j>0.;
         let a=select(0.336,0.164,dorsal);
         let b=select(0.53,0.571,dorsal);
-        let rise=pow(max(0.,sin(PI*v)),1.11)*(1.57-1.16*v);
-        let s=mix(a,b,v)+u*0.046*rise;
+        let lobe=max(0.,sin(PI*v));
+        var rise=pow(lobe,1.11)*(1.57-1.16*v);
+        var comb=0.046;
+        if stream {
+            rise=lobe*(0.57+0.16*cos(7.*v+0.3*flutter));
+            comb=0.141;
+        } else if split {
+            rise=lobe*lobe*(2.86-3.1*v+0.29*flutter);
+            rise=max(0.,rise);
+            comb=0.104;
+        } else if petal {
+            rise=pow(lobe,0.68)*(0.93+0.081*sin(17.*v+flow));
+            comb=0.093;
+        }
+        let s=mix(a,b,v)+u*comb*rise;
         let crest=select(0.069,0.112,dorsal)*rise;
         let y=j*(width(s)*0.88+u*crest*silk*(1.+0.13*flutter));
         let z=u*rise*(0.009*flutter+0.004*sin(9.*v+flow));
         return vec3f(s,y,z);
     }
     if uv.z<3.5 {
-        let lift=0.041*sin(flow+0.7)*u;
+        let lift=0.052*sin(flow+0.7+j*0.16)*u;
         let span=pow(max(0.,sin(PI*v)),0.61);
-        let s=0.172+0.048*v+u*(0.079+0.12*span+0.024*v);
+        let s=0.172+0.048*v+u*(0.079+select(0.12,0.165,petal)*span+0.024*v);
         let y=-0.018+u*(0.023-0.129*v)-0.034*sin(PI*u)+lift;
         let z=j*(0.039+u*(0.044+0.081*span+0.047*cos(flow+1.12)));
         return vec3f(s,y,z);
     }
-    let s=0.245+u*(0.315+0.147*seed);
+    let s=0.245+u*(select(0.32,0.42,stream)+0.147*seed);
     let y=-0.062-0.087*sin(2.63*u)+0.026*sin(flow)*u+(v-0.5)*0.011*(1.-u);
     let z=j*(0.013+0.068*sin(PI*u)+0.036*u*cos(flow+1.2));
     return vec3f(s,y,z);
@@ -73,7 +106,7 @@ fn cut(uv:vec4f,phase:f32,seed:f32)->vec3f {
 @vertex fn vs(@location(0) uv:vec4f,@builtin(instance_index) id:u32)->Silk {
     let dye=rigs[id].dye;
     let shape=rigs[id].shape;
-    let point=cut(uv,dye.z,dye.y);
+    let point=cut(uv,dye.z,dye.y,dye.x,shape.y);
     let b=point.x*16.;
     let k=min(u32(b),15u);
     let j0=rigs[id].spine[k];
@@ -132,12 +165,12 @@ fn body(in:Silk,d:Pigment,facing:f32,view:vec3f,detail:f32,pixel:vec2f)->vec3f {
     let field=smoothstep(0.132,0.213,s)*(1.-smoothstep(0.49,0.644,s));
     c+=d.wash*field*0.07;
     c+=mix(d.wash,d.leaf,scales.y)*field*detail*scales.x*(0.12+pow(scales.y,4.)*(0.51+silk*1.99));
-    let lateral=h-0.015*sin(10.1*s-1.18);
+    let lateral=h-(0.012+0.006*in.dye.y)*sin(10.1*s-1.18);
     let silver=vec3f(1.,0.84,0.58);
     let seam=filament(lateral,430.,pixel.y)*smoothstep(0.091,0.19,s);
     let band=smoothstep(0.11,0.19,s)*(1.-smoothstep(0.47,0.6,s));
     c+=d.leaf*band*exp(-sq(42.*lateral))*0.051;
-    c+=mix(d.leaf,silver,0.26)*seam*2.1;
+    c+=mix(d.leaf,silver,0.26)*seam*(1.54+0.44*silk);
     c+=d.leaf*filament(lateral+0.012,614.,pixel.y)*field*0.91;
     let dots=length(vec2f(fract(s*38.)-0.5,(lateral-0.016)*38.));
     c+=silver*field*mix(0.018,1.-smoothstep(0.044,0.114,dots),detail)*2.55;
@@ -174,7 +207,7 @@ fn veil(in:Silk,d:Pigment,detail:f32,pixel:vec2f)->vec4f {
     let phase=in.dye.z;
     let tail=in.uv.z<1.5;
     let thread=in.uv.z>3.5;
-    let veins=select(18.,48.,tail);
+    let veins=select(17.,45.,tail)+floor(in.dye.y*6.);
     let wave=sin(18.*v+phase-4.4*u);
     let w=v*veins+sin(15.4*v+3.7*u)*0.23+wave*0.12;
     let ridge=mix(0.19,pow(0.5+0.5*cos(TAU*w),11.),detail);
@@ -184,11 +217,18 @@ fn veil(in:Silk,d:Pigment,detail:f32,pixel:vec2f)->vec4f {
     let pearl=pow(0.5+0.5*sin(84.4*u+wave*4.),10.) * sq(fleck);
     let tip=smoothstep(0.63,0.988,u);
     let trim=filament(1.-u,107.,pixel.x)+filament(min(v,1.-v),84.,pixel.y);
-    let color=mix(d.wash,d.leaf,smoothstep(0.13,0.94,u));
+    let silk=sin(12.6*u-15.*v+phase);
+    let color=mix(d.wash,d.leaf,smoothstep(0.13,0.94,u+0.079*silk));
     var c=mix(d.ink,color,0.27+0.21*sin(15.*v+u*4.)+0.18*rays);
     c+=color*(0.21*tip+0.78*rib);
     c+=mix(d.leaf,vec3f(0.91,0.84,0.62),0.34)*pearl*detail*ridge*5.;
     c+=mix(d.leaf,vec3f(1.,0.93,0.73),0.14)*trim*1.64;
+    if tail {
+        let subrim=filament(0.92-u+0.026*wave,162.,pixel.x);
+        c+=d.leaf*(0.31+0.19*silk)*subrim;
+        let dots=length(vec2f(fract(w)-0.5,18.*(u-0.82+0.066*wave)));
+        c+=vec3f(1.,0.88,0.71)*2.08*detail*exp(-sq(dots*8.));
+    }
     var alpha=0.27+0.32*rib+0.09*tip+0.54*trim;
     if thread { c=d.leaf*(0.66+0.63*rays);alpha=0.78*(1.-0.38*u); }
     return vec4f(c,min(1.,alpha));

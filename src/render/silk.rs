@@ -59,6 +59,12 @@ struct Pattern {
     count: u32,
 }
 impl Pattern {
+    fn draw(&self, pass: &mut RenderPass, instances: std::ops::Range<u32>) {
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
+        pass.draw_indexed(0..self.count, 0, instances);
+    }
+
     fn new(d: &Device, res: u32) -> Self {
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
@@ -174,7 +180,14 @@ impl Silk {
         }
     }
 
-    pub fn draw(&self, pass: &mut RenderPass, q: &Queue, w: &World, frame: &Frame, subject: usize) {
+    pub fn draw(
+        &self,
+        pass: &mut RenderPass,
+        q: &Queue,
+        w: &World,
+        frame: &Frame,
+        subject: usize,
+    ) -> Option<u32> {
         let eye = frame.eye.truncate();
         let portrait = frame.lens.w > 0.;
         let mut order = w
@@ -246,24 +259,23 @@ impl Silk {
             }
         }
         if rigs.is_empty() && hero.is_none() {
-            return;
+            return None;
         }
         let count = rigs.len() as u32;
         rigs.extend(hero);
         q.write_buffer(&self.storage, 0, bytemuck::cast_slice(&rigs));
         self.program.bind(pass);
-        let mut draw = |pattern: &Pattern, instances| {
-            pass.set_vertex_buffer(0, pattern.vertices.slice(..));
-            pass.set_index_buffer(pattern.indices.slice(..), IndexFormat::Uint32);
-            pass.draw_indexed(0..pattern.count, 0, instances);
-        };
-        draw(&self.school, 0..count);
-        if hero.is_some() {
-            draw(&self.macro_lens, count..count + 1);
-        }
+        self.school.draw(pass, 0..count);
         q.write_buffer(&self.wakes, 0, bytemuck::cast_slice(&wakes));
         self.dust.bind(pass);
         let copies = if frame.room.w == 2. { 2 } else { 1 };
         pass.draw(0..6 * copies, 0..640 + (wakes.len() as u32 - 1) * 88);
+
+        hero.map(|_| count)
+    }
+
+    pub fn portrait(&self, pass: &mut RenderPass, index: u32) {
+        self.program.bind(pass);
+        self.macro_lens.draw(pass, index..index + 1);
     }
 }

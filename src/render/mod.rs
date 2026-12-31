@@ -24,6 +24,7 @@ const REEF: &str = include_str!("../../shaders/reef.wgsl");
 const HALL: &str = include_str!("../../shaders/hall.wgsl");
 const WATER: &str = include_str!("../../shaders/water.wgsl");
 const BLOOM: &str = include_str!("../../shaders/bloom.wgsl");
+const LENS: &str = include_str!("../../shaders/lens.wgsl");
 const DEVELOP: &str = include_str!("../../shaders/develop.wgsl");
 const MOTES: &str = include_str!("../../shaders/motes.wgsl");
 
@@ -46,6 +47,7 @@ pub struct Renderer {
     visitor: Visitor,
     reduce: RenderPipeline,
     develop: RenderPipeline,
+    lens: RenderPipeline,
 }
 
 struct Mockup {
@@ -54,7 +56,14 @@ struct Mockup {
     mapping: BindGroup,
 }
 
+struct Plate {
+    color: TextureView,
+    depth: TextureView,
+    resolve: BindGroup,
+}
+
 pub struct Screen {
+    plate: Option<Plate>,
     mockup: Option<Box<Mockup>>,
     view: View,
     scene: TextureView,
@@ -146,6 +155,13 @@ impl Renderer {
             ..Default::default()
         }
         .pipeline(d);
+        let lens = Shader {
+            name: "background aperture",
+            code: LENS,
+            depth: Some(false),
+            ..Default::default()
+        }
+        .pipeline(d);
         let develop = Shader {
             name: "develop",
             code: DEVELOP,
@@ -171,6 +187,7 @@ impl Renderer {
             silk,
             visitor,
             reduce,
+            lens,
             develop,
         })
     }
@@ -212,12 +229,7 @@ impl Renderer {
             );
             bloom.push((texture(d, w >> m, h >> m, HDR), bind));
         }
-        let mut bindings = vec![
-            self.frame.as_entire_binding(),
-            Tex(&scene),
-            S(&sampler),
-            Tex(&depth),
-        ];
+        let mut bindings = vec![self.frame.as_entire_binding(), Tex(&scene), S(&sampler)];
         bindings.extend(bloom.iter().map(|b| Tex(&b.0)));
         let develop = group(d, &self.develop, &bindings);
         let mockup = if view == View::Hall {
@@ -248,7 +260,29 @@ impl Renderer {
         } else {
             None
         };
+        let plate = (view == View::Portrait).then(|| {
+            // The unfocussed plate only needs half resolution. The selected
+            // subject will be skinned at full scale on top, before bloom.
+            let color = texture(d, w / 2, h / 2, HDR);
+            let depth = texture(d, w / 2, h / 2, DEPTH);
+            let resolve = group(
+                d,
+                &self.lens,
+                &[
+                    self.frame.as_entire_binding(),
+                    Tex(&color),
+                    S(&sampler),
+                    Tex(&depth),
+                ],
+            );
+            Plate {
+                color,
+                depth,
+                resolve,
+            }
+        });
         Ok(Screen {
+            plate,
             mockup,
             view,
             scene,
@@ -288,8 +322,15 @@ impl Renderer {
             let mut pool = begin(&mut enc, &self.reflected, None);
             self.silk.illuminate(&mut pool, &self.queue, world);
         }
+        let mut hero = None;
         {
-            let mut pass = begin(&mut enc, &screen.scene, Some(&screen.depth));
+            let (color, depth) = screen
+                .plate
+                .as_ref()
+                .map_or((&screen.scene, &screen.depth), |plate| {
+                    (&plate.color, &plate.depth)
+                });
+            let mut pass = begin(&mut enc, color, Some(depth));
             if let Some(pair) = &screen.mockup {
                 pass.set_pipeline(&self.hall);
                 pass.set_bind_group(0, &pair.mapping, &[]);
@@ -315,11 +356,21 @@ impl Renderer {
                 self.visitor.draw(&self.queue, &mut pass, pose, frame.eye.w);
             }
             if screen.mockup.is_none() {
-                self.silk
+                hero = self
+                    .silk
                     .draw(&mut pass, &self.queue, world, &frame, subject);
                 self.motes.bind(&mut pass);
                 let vertices = if screen.view == View::Wall { 12 } else { 6 };
                 pass.draw(0..vertices, 0..8500);
+            }
+        }
+        if let Some(plate) = &screen.plate {
+            let mut pass = begin(&mut enc, &screen.scene, Some(&screen.depth));
+            pass.set_pipeline(&self.lens);
+            pass.set_bind_group(0, &plate.resolve, &[]);
+            pass.draw(0..3, 0..1);
+            if let Some(index) = hero {
+                self.silk.portrait(&mut pass, index);
             }
         }
         for (layer, bind) in &screen.bloom {
@@ -393,6 +444,7 @@ mod tests {
             MOTES,
             BLOOM,
             DEVELOP,
+            LENS,
             silk::SILK,
             silk::WAKE,
             silk::BOUNCE,
