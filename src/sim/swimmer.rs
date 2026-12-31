@@ -41,9 +41,9 @@ impl Fish {
         let position = ray * (6.9 + rand() * 2.0) + Vec3::Y * depth;
         let heading = (ray.cross(Vec3::Y) - 0.15 * ray).normalize();
         let length = match i % 16 {
-            0 => 0.68 + rand() * 0.136,
-            1..=5 => 0.39 + rand() * 0.17,
-            _ => 0.21 + rand() * 0.18,
+            0 => 0.59 + rand() * 0.132,
+            1..=5 => 0.29 + rand() * 0.145,
+            _ => 0.135 + rand() * 0.155,
         };
         Self {
             position,
@@ -132,9 +132,9 @@ impl Fish {
         for (i, j) in joints.iter_mut().enumerate() {
             let s = i as f32 / LINKS as f32;
             let rest = self.delayed[i.min(LINKS - 1)];
-            let amplitude = 0.039 + 0.84 * s * s;
+            let amplitude = 0.026 + 1.16 * s.powi(2);
             let twist = amplitude * (0.24 + 0.91 * self.effort) * (self.phase - 6.4 * s).sin();
-            let fin = (0.028 + 0.13 * s) * (self.phase * 0.81 - 5.3 * s).sin();
+            let fin = (0.028 + 0.13 * s) * (self.phase - 5.3 * s).sin();
             let forward = Quat::from_rotation_y(twist) * rest;
             let lateral = forward.cross(Vec3::Y).normalize_or(Vec3::X);
             let side = Quat::from_axis_angle(forward, self.bank + fin) * lateral;

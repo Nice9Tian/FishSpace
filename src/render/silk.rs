@@ -1,0 +1,162 @@
+//! Original parametric fish. Only a unit grid is stored for each patch;
+//! silk.wgsl cuts the silhouette, attaches it to the spine and dyes it.
+use super::{camera::Frame, gpu::*};
+use crate::sim::{Fish, LINKS, POPULATION, World, ease};
+use bytemuck::{Pod, Zeroable};
+use glam::{Vec4, vec4};
+use wgpu::*;
+
+pub(super) const SILK: &str = include_str!("../../shaders/silk.wgsl");
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+struct Rig {
+    dye: Vec4,
+    shape: Vec4,
+    spine: [[Vec4; 3]; LINKS + 1],
+}
+
+impl Rig {
+    fn new(f: &Fish, alpha: f32) -> Self {
+        let palette = if f.length > 0.57 {
+            [2, 0, 1, 3][f.family % 4]
+        } else if f.seed < 0.72 {
+            [0, 3, 0, 3, 1, 2, 0, 1][f.family % 8]
+        } else {
+            (f.seed * 19.) as usize % 4
+        };
+        Self {
+            dye: vec4(palette as f32, f.seed, f.phase, alpha),
+            shape: vec4(f.length, f.effort, 0., 0.),
+            spine: f
+                .joints()
+                .map(|j| [j.p.extend(0.), j.side.extend(0.), j.dorsal.extend(0.)]),
+        }
+    }
+}
+
+struct Pattern {
+    vertices: Buffer,
+    indices: Buffer,
+    count: u32,
+}
+impl Pattern {
+    fn new(d: &Device, res: u32) -> Self {
+        let mut vertices = Vec::new();
+        let mut indices = Vec::new();
+        let mut patch = |kind: f32, side: f32, n: u32, m: u32| {
+            let (n, m) = (n * res, m * res);
+            grid(&mut indices, vertices.len() as u32, n, m);
+            for y in 0..=m {
+                for x in 0..=n {
+                    vertices.push([x as f32 / n as f32, y as f32 / m as f32, kind, side]);
+                }
+            }
+        };
+        patch(0., 1., 32, 18); // body
+        patch(1., 1., 14, 24); // caudal
+        for side in [-1., 1.] {
+            patch(2., side, 10, 13); // dorsal, anal
+            patch(3., side, 10, 12); // pectorals
+            patch(4., side, 18, 3); // ventral ribbons
+        }
+        Self {
+            vertices: buffer(d, &vertices, BufferUsages::VERTEX),
+            indices: buffer(d, &indices, BufferUsages::INDEX),
+            count: indices.len() as u32,
+        }
+    }
+}
+
+pub(super) struct Silk {
+    storage: Buffer,
+    program: Program,
+    school: Pattern,
+    macro_lens: Pattern,
+}
+
+impl Silk {
+    pub fn new(d: &Device, frame: &Buffer) -> Self {
+        let storage = d.create_buffer(&BufferDescriptor {
+            label: Some("spines"),
+            size: (size_of::<Rig>() * POPULATION * 2) as u64,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let program = Shader {
+            name: "silk",
+            code: SILK,
+            depth: Some(true),
+            blend: Some(BlendState::ALPHA_BLENDING),
+            attributes: &vertex_attr_array![0=> Float32x4],
+            ..Default::default()
+        }
+        .build(d, &[frame.as_entire_binding(), storage.as_entire_binding()]);
+        Self {
+            storage,
+            program,
+            school: Pattern::new(d, 1),
+            macro_lens: Pattern::new(d, 4),
+        }
+    }
+
+    pub fn draw(&self, pass: &mut RenderPass, q: &Queue, w: &World, frame: &Frame, subject: usize) {
+        let eye = frame.eye.truncate();
+        let portrait = frame.lens.w > 0.;
+        let mut order = w
+            .fish()
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.visibility > 0.001)
+            .collect::<Vec<_>>();
+        order.sort_unstable_by(|a, b| {
+            b.1.position
+                .distance_squared(eye)
+                .total_cmp(&a.1.position.distance_squared(eye))
+        });
+        let mut rigs = Vec::new();
+        let mut hero = None;
+        for (i, fish) in order {
+            let d = fish.position - eye;
+            let dist = d.length();
+            let fade = if portrait && i == subject {
+                1.
+            } else if portrait {
+                ease(frame.lens.z, frame.lens.z * 1.75, dist)
+            } else {
+                ease(0.41, 0.96, dist)
+            };
+            if fade < 0.001 {
+                continue;
+            }
+            let alpha = fish.visibility * fade;
+            let rig = Rig::new(fish, alpha);
+            if portrait && i == subject {
+                hero = Some(rig);
+                continue;
+            }
+            rigs.push(rig);
+            if frame.room.w == 2. && d.z > 0. && d.x.abs() < fish.length {
+                let mut other = rig;
+                other.shape.z = 1.;
+                rigs.push(other);
+            }
+        }
+        if rigs.is_empty() && hero.is_none() {
+            return;
+        }
+        let count = rigs.len() as u32;
+        rigs.extend(hero);
+        q.write_buffer(&self.storage, 0, bytemuck::cast_slice(&rigs));
+        self.program.bind(pass);
+        let mut draw = |pattern: &Pattern, instances| {
+            pass.set_vertex_buffer(0, pattern.vertices.slice(..));
+            pass.set_index_buffer(pattern.indices.slice(..), IndexFormat::Uint32);
+            pass.draw_indexed(0..pattern.count, 0, instances);
+        };
+        draw(&self.school, 0..count);
+        if hero.is_some() {
+            draw(&self.macro_lens, count..count + 1);
+        }
+    }
+}

@@ -27,12 +27,12 @@ fn coc(uv:vec2f)->f32 {
     let p=2.*uv-1.;
     var c=textureSampleLevel(scene,linear,uv,0.).rgb;
     if f.lens.w>0. {
-        let blur=coc(uv);
+        let blur=smoothstep(0.1,0.9,coc(uv));
         var weight=1.;
         for (var i=0; i<32; i++) {
-            let a=f32(i)*2.39996;
+            let a=f32(i)*2.39996+hash(in.pos.xy)*TAU;
             let q=uv+sqrt((f32(i)+0.5)/32.)*vec2f(cos(a)/f.right.w,sin(a))*blur*f.lens.w;
-            let w=smoothstep(0.,max(0.01,blur),coc(q));
+            let w=1.-smoothstep(0.12,0.34,abs(coc(uv)-coc(q)));
             c+=textureSampleLevel(scene,linear,q,0.).rgb*w;
             weight+=w;
         }

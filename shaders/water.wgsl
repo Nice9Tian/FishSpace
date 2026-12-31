@@ -16,7 +16,7 @@ fn shafts(rd:vec3f,dist:f32)->f32 {
     let detail = noise(a*143.+0.8*sin(t*0.28)+t*0.22);
     let collimation = exp(-2.45*(1.-dot(rd,sun)));
     let flux = (0.06+smoothstep(0.1,1.,streak)) * (0.77+detail*0.23);
-    return flux*(0.34+curtain)*collimation*(1.-exp(-0.23*dist));
+    return flux*(0.29+0.69*curtain)*collimation*(1.-exp(-0.23*dist));
 }
 
 // Look up through the underside of the wave field. The critical angle splits
