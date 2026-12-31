@@ -29,3 +29,7 @@ tst_*.jpg
 .env.*
 __pycache__/
 .DS_Store
+
+# Headless player and local proofs
+/target/
+/renders/
