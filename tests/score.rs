@@ -103,3 +103,44 @@ fn dropout_is_not_stillness_or_a_startle() {
     w.step(Performance.sample(42.));
     assert!(w.response().startled.is_infinite());
 }
+
+// Sample a chain of small inscribed spheres, independently of the straight
+// pressure proxy. Crossings in projection and thin fin overlaps are fine.
+fn count_contacts(world: &World) -> usize {
+    let fish = world.fish();
+    let chains = fish.iter().map(|f| f.joints()).collect::<Vec<_>>();
+    let radii = [
+        0.04, 0.065, 0.072, 0.074, 0.068, 0.058, 0.047, 0.036, 0.026, 0.017,
+    ];
+    let mut count = 0;
+    for (i, f) in fish.iter().enumerate() {
+        if f.visibility < 0.25 {
+            continue;
+        }
+        for (j, g) in fish[..i].iter().enumerate() {
+            if f.position.distance_squared(g.position) > 0.58 || g.visibility < 0.25 {
+                continue;
+            }
+            let contact = radii.iter().enumerate().any(|(a, ar)| {
+                radii.iter().enumerate().any(|(b, br)| {
+                    chains[i][a + 1].p.distance_squared(chains[j][b + 1].p)
+                        < (ar * f.length + br * g.length).powi(2)
+                })
+            });
+            count += usize::from(contact);
+        }
+    }
+    count
+}
+
+#[test]
+fn intersecting_streams_keep_their_distance() {
+    let mut w = World::default();
+    let mut pairs = 0;
+    for i in 0..Performance::SECONDS * 10 {
+        w.advance(i as f64 / 10., &mut Performance);
+        pairs += count_contacts(&w);
+    }
+    // Allow a little numerical variation between platforms after thousands of ticks.
+    assert!(pairs < 8, "{pairs} sampled body contacts");
+}

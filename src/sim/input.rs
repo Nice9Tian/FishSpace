@@ -273,7 +273,13 @@ impl Listener {
             self.thrown = false;
             self.sweep = Vec3::ZERO;
         }
-        let can_lead = !self.open && !self.moving && !self.thrown && s.orbit < 0.18;
+        // Two hands opening together should not elect a leader on the way up.
+        let opening = span > 0.79
+            && (0..2).all(|j| {
+                let outward = (p.hands[j] - p.pelvis).with_y(0.).normalize_or_zero();
+                (v.hands[j] - v.pelvis).dot(outward) > 0.04
+            });
+        let can_lead = !opening && !self.open && !self.moving && !self.thrown && s.orbit < 0.18;
         let follow = if can_lead {
             lift * ease(0.026, 0.12, speed(i))
         } else {

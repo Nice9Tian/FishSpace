@@ -38,11 +38,12 @@ impl Grid {
         }
     }
 
-    fn neighbours(&self, i: usize, fish: &[Fish]) -> (Vec3, Vec3) {
+    fn neighbours(&self, i: usize, fish: &[Fish]) -> (Vec3, Vec3, Vec3) {
         let f = &fish[i];
         let centre = cell(f.position);
         let mut alignment = Vec3::ZERO;
         let mut avoid = Vec3::ZERO;
+        let mut impulse = Vec3::ZERO;
         let mut n = 0.;
         for z in -1..=1 {
             for y in -1..=1 {
@@ -74,6 +75,11 @@ impl Grid {
                                 + 0.27
                                     * (f.length * ahead.abs()
                                         + g.length * dir.dot(g.heading).abs());
+                            // A last line of defence for opposite streams that
+                            // cannot turn out of the way within a body length.
+                            if d < 0.45 * (f.length + g.length) {
+                                impulse -= squeeze(f, g, dir);
+                            }
                             let sep = (1. - d / clearance).max(0.);
                             let future = (1. - near.length() / clearance).max(0.);
                             avoid -=
@@ -84,7 +90,7 @@ impl Grid {
                 }
             }
         }
-        (alignment / (0.9 + n), avoid.clamp_length_max(4.))
+        (alignment / (0.9 + n), avoid.clamp_length_max(4.), impulse)
     }
 
     pub fn steer(&self, i: usize, fish: &[Fish], s: &Response, t: f32) -> Intent {
@@ -95,7 +101,7 @@ impl Grid {
         let family = f.family as f32;
         let phase = family * 2.4 + t * 0.49;
         let outward = p.with_y(0.).normalize_or(Vec3::X);
-        let (alignment, avoid) = self.neighbours(i, fish);
+        let (alignment, avoid, mut impulse) = self.neighbours(i, fish);
         let join = ease(f.order, f.order + 0.064, s.stillness);
         let alarm = 1. - ease(0.45, 2.2 + f.lane, s.startled);
         let local = (p - centre).with_y(0.);
@@ -110,7 +116,7 @@ impl Grid {
             // past the visitor on different tides and turn back into one another.
             let curl = radial.cross(Vec3::Y);
             let orbit = s.orbit;
-            let ring = 1.43 + 1.06 * f.lane + 0.23 * (phase * 0.7).sin();
+            let ring = 1.38 + 1.46 * f.lane + 0.23 * (phase * 0.7).sin();
             let shoal_height = 1.17
                 + 0.41 * (1.23 * family + radial.x - phase * 0.36).sin()
                 + 0.42 * (2. * f.seed - 1.);
@@ -135,11 +141,11 @@ impl Grid {
             }
             // Family affinity leaves a few stray schools outside the gesture.
             let affinity = if f.family % 4 == 3 {
-                0.22
+                0.12
             } else {
                 0.78 + 0.22 * f.seed
             };
-            let mut focus = pose.hands[s.hand] + s.velocity * 0.78;
+            let mut focus = pose.hands[s.hand] + s.velocity * 0.85;
             let mut lead = s.guiding;
             let mut launch = 0.;
             if let Some(c) = s.release {
@@ -157,7 +163,7 @@ impl Grid {
                 let delta = focus - p;
                 let r = delta.with_y(0.).length();
                 let dir = delta.with_y(0.).normalize_or(Vec3::X);
-                let lane = 0.37 + f.lane * 0.88;
+                let lane = 0.43 + f.lane * 1.29;
                 let attraction =
                     dir * ((r - lane) * 1.82).clamp(-1.1, 3.6) - dir.cross(Vec3::Y) * 0.72;
                 let strength = affinity * lead;
@@ -181,6 +187,17 @@ impl Grid {
         if d < 0.8 && p.y > -0.34 {
             desire += radial * (0.8 - d) * 6.;
         }
+        if let Some(pose) = s.pose {
+            let vertical = (p.y - pose.pelvis.y).clamp(-0.72, 0.64);
+            let delta = p - pose.pelvis - Vec3::Y * vertical;
+            impulse += deflect(delta, f, 0.3);
+            for k in 0..2 {
+                let a = pose.elbows[k];
+                let arm = pose.hands[k] - a;
+                let u = (p - a).dot(arm) / arm.length_squared().max(0.001);
+                impulse += deflect(p - a - arm * u.clamp(0., 1.26), f, 0.087);
+            }
+        }
         let r = p.with_y(0.).length();
         desire -= outward * ease(RADIUS - 1.55, RADIUS, r) * 5.6;
         desire.y += 3. * (ease(0.85, 1.14, -p.y) - ease(2.72, 3.37, p.y));
@@ -193,6 +210,7 @@ impl Grid {
             speed,
             alarm,
             show,
+            impulse: impulse.clamp_length_max(1.55),
         }
     }
 }
@@ -202,4 +220,36 @@ pub(super) struct Intent {
     pub speed: f32,
     pub alarm: f32,
     pub show: f32,
+    pub impulse: Vec3,
+}
+
+// Four overlapping pressure spheres cover the core, excluding the veils. Apply
+// a non-bouncing normal impulse to each swimmer from the same time slice.
+fn squeeze(f: &Fish, g: &Fish, fallback: Vec3) -> Vec3 {
+    let body = f.length + g.length;
+    let mut distance = 0.128 * body + 0.016;
+    let mut axis = Vec3::ZERO;
+    let points = [-0.298, -0.134, 0.03, 0.16];
+    for u in points {
+        let p = f.position + f.heading * (u * f.length);
+        for v in points {
+            let delta = g.position + g.heading * (v * g.length) - p;
+            if delta.length_squared() < distance * distance {
+                distance = delta.length();
+                axis = delta.normalize_or(fallback);
+            }
+        }
+    }
+    let closing = axis.dot(f.velocity - g.velocity);
+    let push = closing + ((0.12 * body + 0.012) - distance) * 28.;
+    axis * push.max(0.) * (g.length / body)
+}
+
+fn deflect(delta: Vec3, f: &Fish, radius: f32) -> Vec3 {
+    let clearance = radius + f.length * 0.36;
+    if delta.length_squared() > clearance * clearance {
+        return Vec3::ZERO;
+    }
+    let n = delta.normalize_or(Vec3::X);
+    n * ((clearance - delta.length()) * 14. - n.dot(f.velocity)).max(0.)
 }

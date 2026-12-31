@@ -18,3 +18,7 @@ naga = { version = "27", features = ["wgsl-in"] }
 
 [profile.dev]
 debug = 1
+
+# Full-score physics regressions exercise thousands of ticks.
+[profile.test.package.fishspace]
+opt-level = 2

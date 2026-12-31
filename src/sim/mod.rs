@@ -89,6 +89,7 @@ impl World {
         }
         for (f, goal) in self.fish.iter_mut().zip(&self.intents) {
             f.visibility += response(0.67) * (goal.show - f.visibility);
+            f.velocity += goal.impulse;
             f.swim(goal.direction, goal.speed, t, goal.alarm);
             let r = f.position.with_y(0.);
             if r.length_squared() > RADIUS * RADIUS {
